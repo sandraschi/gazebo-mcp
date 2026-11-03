@@ -1,6 +1,6 @@
 # gazebo-mcp
 
-**Gazebo[^1] simulation via MCP[^2]. Load SDF[^3] worlds, spawn models, control via ROS 2 topics — through 14 MCP tools with AI workflows, a web dashboard, and a Tauri/NSIS native installer.**
+**Gazebo[^1] simulation via MCP[^2]. Load SDF[^3] worlds, spawn models, control via ROS 2 topics — through 19 MCP tools with AI workflows, a web dashboard, and a Tauri/NSIS native installer.**
 
 [![CI](https://github.com/sandraschi/gazebo-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/sandraschi/gazebo-mcp/actions/workflows/ci.yml)
 [![Ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
@@ -40,7 +40,7 @@ uv run python -m gazebo_mcp
 
 ## Tools
 
-All 14 tools are annotated with READ_ONLY or MUTATING for agent safety.
+All 19 tools are annotated with READ_ONLY, MUTATING, or DESTRUCTIVE for agent safety.
 
 | # | Tool | Annotation | Description |
 |---|------|-----------|-------------|
@@ -51,13 +51,18 @@ All 14 tools are annotated with READ_ONLY or MUTATING for agent safety.
 | 5 | `stop_sim` | MUTATING | Stop physics stepping |
 | 6 | `get_state` | READ_ONLY | Read model poses, joint states, sensor data via Gazebo topics |
 | 7 | `apply_control` | MUTATING | Publish control commands (velocity, torque, position) via ROS 2 |
-| 8 | `list_worlds` | READ_ONLY | List all worlds in the depot |
-| 9 | `list_jobs` | READ_ONLY | List active and completed simulation jobs |
-| 10 | `agentic_sim_workflow` | MUTATING | Multi-step Gazebo workflow via LLM sampling |
-| 11 | `natural_language_control` | MUTATING | Control the sim via natural language ("move the robot forward 1m") |
-| 12 | `analyze_sim_state` | READ_ONLY | State analysis — contact forces, joint limits, odometry drift |
-| 13 | `analyze_sim_logs` | READ_ONLY | Parse Gazebo server logs for warnings and errors |
-| 14 | `discover_world` | MUTATING | Search and download worlds from the Gazebo Fuel repository |
+| 8 | `topic_list` | READ_ONLY | List all active Gazebo topics in the running simulation |
+| 9 | `service_call` | MUTATING | Call an arbitrary Gazebo service (spawn, delete, pause, custom) |
+| 10 | `delete_world` | DESTRUCTIVE | Delete a world from the depot (refuses while a live sim uses it) |
+| 11 | `rename_world` | MUTATING | Rename a depot world (registry key + SDF file) |
+| 12 | `list_worlds` | READ_ONLY | List all worlds in the depot |
+| 13 | `list_jobs` | READ_ONLY | List active and completed simulation jobs |
+| 14 | `agentic_sim_workflow` | MUTATING | Multi-step Gazebo workflow via LLM sampling |
+| 15 | `natural_language_control` | MUTATING | Control the sim via natural language ("move the robot forward 1m") |
+| 16 | `analyze_sim_state` | READ_ONLY | State analysis — contact forces, joint limits, odometry drift |
+| 17 | `analyze_sim_logs` | READ_ONLY | Parse Gazebo server logs for warnings and errors |
+| 18 | `discover_model` | MUTATING | Search and suggest SDF/URDF model URLs (Fuel + GitHub) |
+| 19 | `gazebo_shutdown` | DESTRUCTIVE | Stop active sims and terminate the server (confirmed=true) |
 
 [Full tool reference →](docs/TOOLS.md)
 

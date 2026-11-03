@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased] (assfix 2026-11-03)
+- Security: CORS `allow_origins=["*"]` replaced with explicit origins + unconditional regex (credentials-safe)
+- Frontend: `API_BASE` same-origin by default, absolute only behind Tauri gate (`lib/api.ts`)
+- Backend: MCP lifespan wired (`mcp_app.lifespan`), `POST /api/shutdown` for orderly launcher restarts
+- Tool sync: documented 19 live tools everywhere (README, TOOLS.md, glama.json, session injectors); was 14
+- Docs: added `docs/CONFIGURATION.md`, `docs/DEVELOPMENT.md`, `docs/TROUBLESHOOTING.md`, `docs/ONBOARDING.md`
+- Gates: ruff `T20` enforced, coverage floor 30% (`pytest-cov`), `just fmt` + `just mcpb-pack`, `biome:ci`/`check` scripts, fixed `biome.json` schema for Biome 1.9.4 (was unloadable: `preset`/`includes`/unknown a11y keys), `.gitattributes` (lf)
+- Deferred: `skillbuild gazebo-mcp` (runt+stale sole skill), Inbox/Tools/Chat pages, Zustand store, data-testid sweep, Biome hook+CI gating (53-error lint debt catalogued; needs dedicated biome-clean pass — config now loads so `bun run biome:ci` reports it)
+
 ## [Unreleased] (assfix 2026-10-02, first full pass)
 - Launcher fix: `WorkDir` + dual `PythonPath` in fleet config (`server:app` was unimportable)
 - `gazebo_shutdown` tool (stops sims first) + `GET /api/capabilities`; diagnostics updated to 15 tools

@@ -12,13 +12,18 @@
     {"name": "stop_sim", "description": "Stop a simulation by job_id"},
     {"name": "get_state", "description": "Get simulation process state"},
     {"name": "apply_control", "description": "Publish to a Gazebo topic"},
+    {"name": "topic_list", "description": "List active Gazebo topics"},
+    {"name": "service_call", "description": "Call an arbitrary Gazebo service"},
+    {"name": "delete_world", "description": "Delete a world from the depot"},
+    {"name": "rename_world", "description": "Rename a depot world"},
     {"name": "list_worlds", "description": "List worlds in depot"},
     {"name": "list_jobs", "description": "List active/completed jobs"},
     {"name": "agentic_sim_workflow", "description": "Multi-step AI simulation workflow"},
     {"name": "natural_language_control", "description": "NL to Gazebo topic commands"},
     {"name": "analyze_sim_state", "description": "Describe sim state via LLM"},
     {"name": "analyze_sim_logs", "description": "Diagnose sim errors from logs"},
-    {"name": "discover_model", "description": "Find SDF models from GitHub/Fuel"}
+    {"name": "discover_model", "description": "Find SDF models from GitHub/Fuel"},
+    {"name": "gazebo_shutdown", "description": "Stop sims and terminate the server"}
   ],
   "keywords": ["gazebo", "simulation", "robotics", "mcp"],
   "homepage": "https://github.com/sandraschi/gazebo-mcp"

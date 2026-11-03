@@ -1,6 +1,6 @@
 # gazebo-mcp Tool Reference
 
-14 tools: 9 simulation lifecycle + 5 AI workflow assistants.
+19 tools: 13 simulation lifecycle + 5 AI workflow assistants + 1 shutdown.
 
 **Note:** Gazebo must be installed separately (native Linux/WSL2) or run via Docker. The server auto-detects `gz` CLI on PATH or via WSL2 (`wsl -e gz`).
 
