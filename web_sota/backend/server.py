@@ -43,22 +43,25 @@ async def lifespan(app: FastAPI):
     log_dir.mkdir(exist_ok=True)
     activity_log.start_file_watch(log_dir / "server.log")
     activity_log.info("server", "Server started")
-    yield
+    async with mcp_app.lifespan(app):
+        yield
     activity_log.info("server", "Server stopped")
 
 
 app = FastAPI(title="gazebo-mcp", lifespan=lifespan)
 
-_tauri_desktop = os.environ.get("GAZEBO_MCP_TAURI", "").lower() in ("1", "true", "yes")
+mcp_app = mcp.http_app(path="/")
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "*",
+        "http://127.0.0.1:10990",
+        "http://localhost:10990",
         "tauri://localhost",
         "http://tauri.localhost",
         "https://tauri.localhost",
     ],
-    allow_origin_regex=r"https?://tauri\.localhost(:\d+)?" if _tauri_desktop else None,
+    allow_origin_regex=r"https?://((127\.0\.0\.1|localhost)(:\d+)?|tauri\.localhost(:\d+)?|[a-z0-9-]+(\.[a-z0-9-]+)*(:\d+)?)",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -219,6 +222,25 @@ async def sim_state(job_id: str):
     return get_state(job_id=job_id)
 
 
+@app.post("/api/shutdown")
+async def api_shutdown():
+    """Orderly exit for the fleet launcher: respond 200 now, exit shortly after.
+
+    Lets long-running flows (job logs, depot writes) flush before the process
+    is bounced via Restart-Service. Pattern: 200 immediately, os._exit ~500ms later.
+    """
+    import threading
+
+    def _delayed_exit():
+        import time as _time
+
+        _time.sleep(0.5)
+        os._exit(0)
+
+    threading.Thread(target=_delayed_exit, daemon=True).start()
+    return {"status": "shutting_down"}
+
+
 @app.post("/api/worlds/load")
 async def world_load(body: dict):
     return await asyncio.to_thread(
@@ -271,8 +293,8 @@ async def llm_chat(body: dict):
         return {"error": str(e)}
 
 
-# Mount MCP HTTP
-app.mount("/mcp", mcp.http_app(path="/"))
+# Mount MCP HTTP (single mount; mcp_app lifespan is wired in lifespan above)
+app.mount("/mcp", mcp_app)
 
 # Serve frontend static files (if dist exists)
 dist = Path(__file__).resolve().parent.parent / "dist"
