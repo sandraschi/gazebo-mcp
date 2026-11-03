@@ -9,6 +9,9 @@ serve:
 lint:
     uv run ruff check src/ web_sota/backend/
 
+fmt:
+    uv run ruff format --check src/ web_sota/backend/
+
 fix:
     uv run ruff check --fix src/ web_sota/backend/
 
@@ -39,3 +42,7 @@ bootstrap:
     uv sync --group dev
     uv run pre-commit install
     Write-Host "Pre-commit hooks installed." -ForegroundColor Green
+
+# Pack the Claude Desktop (.mcpb) bundle (mandatory per PACKAGING_STANDARDS)
+mcpb-pack:
+    powershell.exe -NoProfile -File ./mcpb/pack.ps1

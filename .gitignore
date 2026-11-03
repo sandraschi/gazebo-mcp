@@ -8,8 +8,12 @@ node_modules/
 web_sota/dist/
 logs/
 *.log
+.coverage
+htmlcov/
 *.bak
 *.bak.*
+*.mcpb
+.env
 worlds/
 jobs/
 

@@ -16,3 +16,5 @@ CHANGELOG.md
 justfile
 uv.lock
 pyproject.toml
+*.bak
+*.bak.*
