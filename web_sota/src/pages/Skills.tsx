@@ -27,12 +27,12 @@ export default function Skills() {
 	}, [selected]);
 
 	return (
-		<div className="max-w-5xl">
+		<div className="max-w-5xl" data-testid="skills-page">
 			<h1 className="text-2xl font-bold mb-6">Skills</h1>
 			<p className="text-sm text-slate-400 mb-6">
 				Skills tell an LLM how to use the Gazebo server effectively. Select a skill to view its instructions.
 			</p>
-			<div className="grid grid-cols-4 gap-3 mb-6">
+			<div className="grid grid-cols-4 gap-3 mb-6" data-testid="skills-grid">
 				{skills.map((s) => (
 					<button
 						key={s.name}
@@ -51,7 +51,7 @@ export default function Skills() {
 			</div>
 			{loading && <div className="text-slate-400 text-sm animate-pulse">Loading skill...</div>}
 			{content && !loading && (
-				<div className="bg-slate-800 rounded-xl p-6 border border-slate-700 max-w-none">
+				<div className="bg-slate-800 rounded-xl p-6 border border-slate-700 max-w-none" data-testid="skill-content">
 					<div className="text-sm text-slate-200 whitespace-pre-wrap font-mono leading-relaxed">
 						{content.split("\n").map((line, i) => {
 							if (line.startsWith("# "))

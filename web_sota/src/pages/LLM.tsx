@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLlmStore } from "../store/llm";
 
 const HISTORY_KEY = "gazebo-mcp-chat-history";
 const PERSONALITY_KEY = "gazebo-mcp-chat-personality";
@@ -36,9 +37,10 @@ function loadHistory(): ChatMessage[] {
 	}
 }
 
-function buildSystemPrompt(personalityId: string, customPrompt: string): string {
-	const skill =
-		"You have access to a Gazebo simulation server with 19 tools. You can load SDF worlds, spawn models, control topics, run simulations, and use AI workflows.";
+const FALLBACK_SKILL =
+	"You have access to a Gazebo simulation server with 19 tools. You can load SDF worlds, spawn models, control topics, run simulations, and use AI workflows.";
+
+function buildSystemPrompt(skill: string, personalityId: string, customPrompt: string): string {
 	const role = PERSONALITIES[personalityId] || PERSONALITIES["Research Assistant"];
 	if (personalityId === "Custom") return customPrompt || skill;
 	return `${skill}\n\n---\n\n## Role\n${role}`;
@@ -48,29 +50,22 @@ export default function LLM() {
 	const [chat, setChat] = useState<ChatMessage[]>(() => loadHistory());
 	const [input, setInput] = useState("");
 	const [loading, setLoading] = useState(false);
-	const [providers, setProviders] = useState<Record<string, any[]>>({});
-	const [selectedProvider, setSelectedProvider] = useState("ollama");
-	const [selectedModel, setSelectedModel] = useState("llama3.2:3b");
+	const { providers, selectedProvider, selectedModel, load, select } = useLlmStore();
+	const [skillText, setSkillText] = useState("");
 	const [personality, setPersonality] = useState(() => localStorage.getItem(PERSONALITY_KEY) || "Research Assistant");
 	const [customPrompt, setCustomPrompt] = useState("");
 	const bottomRef = useRef<HTMLDivElement>(null);
 
 	useEffect(() => {
-		const savedProvider = localStorage.getItem("llm_provider") || "ollama";
-		const savedModel = localStorage.getItem("llm_model") || "llama3.2:3b";
-		setSelectedProvider(savedProvider);
-		setSelectedModel(savedModel);
-		fetch("/api/llm/providers")
-			.then((r) => r.json())
+		load();
+		// Skill-first: prefer the live gazebo-expert skill as the base system prompt.
+		fetch("/api/skills/gazebo-expert")
+			.then((r) => (r.ok ? r.json() : null))
 			.then((d) => {
-				setProviders(d);
-				if (d.ollama?.length) {
-					const names = d.ollama.map((m: { name: string }) => m.name);
-					if (names.length > 0 && !names.includes(savedModel)) setSelectedModel(names[0]);
-				}
+				if (d && typeof d.content === "string" && d.content.length > 0) setSkillText(d.content);
 			})
-			.catch(() => setProviders({ ollama: [{ name: "llama3.2:3b" }] }));
-	}, []);
+			.catch(() => {});
+	}, [load]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `chat` intentionally re-triggers scroll on new messages (not referenced in body)
 	useEffect(() => {
@@ -94,7 +89,7 @@ export default function LLM() {
 						provider: selectedProvider,
 						model: selectedModel,
 						prompt,
-						system: buildSystemPrompt(personality, customPrompt),
+						system: buildSystemPrompt(skillText || FALLBACK_SKILL, personality, customPrompt),
 					}),
 				});
 				const data = await r.json();
@@ -114,7 +109,7 @@ export default function LLM() {
 			}
 			setLoading(false);
 		},
-		[selectedProvider, selectedModel, personality, customPrompt],
+		[selectedProvider, selectedModel, personality, customPrompt, skillText],
 	);
 
 	const handleSend = () => {
@@ -146,9 +141,14 @@ export default function LLM() {
 				<div>
 					<label className="text-xs text-slate-400 mr-2">Provider:</label>
 					<select
+						data-testid="llm-provider-select"
 						className="bg-slate-700 border border-slate-600 rounded-lg px-3 py-1.5 text-sm"
 						value={selectedProvider}
-						onChange={(e) => setSelectedProvider(e.target.value)}
+						onChange={(e) => {
+							const p = e.target.value;
+							const models = providers[p] || [];
+							select(p, models[0]?.name || "llama3.2:3b");
+						}}
 					>
 						{Object.keys(providers).map((p) => (
 							<option key={p} value={p}>
@@ -160,9 +160,10 @@ export default function LLM() {
 				<div>
 					<label className="text-xs text-slate-400 mr-2">Model:</label>
 					<select
+						data-testid="llm-model-select"
 						className="bg-slate-700 border border-slate-600 rounded-lg px-3 py-1.5 text-sm"
 						value={selectedModel}
-						onChange={(e) => setSelectedModel(e.target.value)}
+						onChange={(e) => select(selectedProvider, e.target.value)}
 					>
 						{providerModels.map((m: any) => (
 							<option key={m.name} value={m.name}>

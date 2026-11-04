@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { API_BASE } from "../lib/api";
+import { useLlmStore } from "../store/llm";
 
 interface EnvSettings {
 	world_dir: string;
@@ -23,9 +24,7 @@ export default function Settings() {
 	const [jobsDir, setJobsDir] = useState("");
 	const [toast, setToast] = useState("");
 
-	const [providers, setProviders] = useState<Record<string, any[]>>({});
-	const [selectedProvider, setSelectedProvider] = useState("ollama");
-	const [selectedModel, setSelectedModel] = useState("");
+	const { providers, selectedProvider, selectedModel, load, select } = useLlmStore();
 	const [testResult, setTestResult] = useState("");
 
 	const fetchEnv = useCallback(async () => {
@@ -52,25 +51,11 @@ export default function Settings() {
 	}, [fetchEnv]);
 
 	useEffect(() => {
-		fetch(`${API_BASE}/api/llm/providers`)
-			.then((r) => r.json())
-			.then((d) => {
-				setProviders(d);
-				if (d.ollama?.length) {
-					const saved = localStorage.getItem("llm_provider") || "ollama";
-					const savedModel = localStorage.getItem("llm_model") || d.ollama[0]?.name || "llama3.2:3b";
-					setSelectedProvider(saved);
-					setSelectedModel(savedModel);
-				}
-			})
-			.catch(() => setProviders({ ollama: [{ name: "llama3.2:3b" }] }));
-	}, []);
+		load();
+	}, [load]);
 
 	const saveLlmConfig = (provider: string, model: string) => {
-		setSelectedProvider(provider);
-		setSelectedModel(model);
-		localStorage.setItem("llm_provider", provider);
-		localStorage.setItem("llm_model", model);
+		select(provider, model);
 	};
 
 	const testConnection = async () => {
@@ -222,6 +207,7 @@ export default function Settings() {
 					<div>
 						<label className="block text-xs text-slate-400 mb-1">Provider</label>
 						<select
+							data-testid="llm-provider-select"
 							className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-cyan-500"
 							value={selectedProvider}
 							onChange={(e) => {
@@ -241,6 +227,7 @@ export default function Settings() {
 					<div>
 						<label className="block text-xs text-slate-400 mb-1">Model</label>
 						<select
+							data-testid="llm-model-select"
 							className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-cyan-500"
 							value={selectedModel}
 							onChange={(e) => saveLlmConfig(selectedProvider, e.target.value)}
@@ -260,6 +247,7 @@ export default function Settings() {
 						{selectedProvider}
 					</span>
 					<button
+						data-testid="llm-test"
 						onClick={testConnection}
 						className="bg-slate-700 hover:bg-slate-600 text-xs px-3 py-1.5 rounded-lg border border-slate-600"
 					>

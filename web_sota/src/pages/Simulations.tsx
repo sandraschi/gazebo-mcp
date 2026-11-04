@@ -105,10 +105,10 @@ export default function Simulations() {
 	};
 
 	return (
-		<div className="max-w-5xl">
+		<div className="max-w-5xl" data-testid="simulations">
 			<h1 className="text-2xl font-bold mb-6">Simulations</h1>
 
-			<div className="bg-slate-800 rounded-xl p-5 border border-slate-700 mb-6">
+			<div className="bg-slate-800 rounded-xl p-5 border border-slate-700 mb-6" data-testid="sim-start-form">
 				<h2 className="text-lg font-semibold mb-4">Start Simulation</h2>
 				<div className="flex flex-wrap gap-4 items-end">
 					<div className="flex-1 min-w-48">
@@ -146,7 +146,7 @@ export default function Simulations() {
 				</pre>
 			)}
 
-			<div className="bg-slate-800 rounded-xl border border-slate-700">
+			<div className="bg-slate-800 rounded-xl border border-slate-700" data-testid="sim-job-list">
 				<h2 className="text-lg font-semibold p-4 border-b border-slate-700">Running Jobs</h2>
 				<div className="divide-y divide-slate-700">
 					{jobs.length === 0 && <div className="p-4 text-sm text-slate-500">No jobs.</div>}
