@@ -73,8 +73,10 @@ All 19 tools are annotated with READ_ONLY, MUTATING, or DESTRUCTIVE for agent sa
 | Page | Features |
 |------|----------|
 | **Dashboard** | KPI cards (Gazebo, worlds, jobs, server status), Quick AI Workflow input, Active Jobs list |
+| **Inbox** | Live activity feed from the backend log buffer with search, level/kind filter, sort, pagination |
 | **Simulations** | Start/stop sims, world selection, headless toggle, AI analyze |
 | **Worlds** | Load from URL/path, list with metadata, two tabs: Local Depot + Gazebo Fuel browser with tag/category filtering, search, and one-click download |
+| **Tools** | Live MCP tool catalog (19 tools, annotations) with search, filter, sort, pagination |
 | **Skills** | Browse and load the Gazebo expert skill for agent guidance |
 | **Logging** | Log viewer with filters, tail mode, export JSON/CSV |
 | **LLM** | Chat with provider/model selectors, quick action cards |
