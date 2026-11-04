@@ -113,7 +113,7 @@ Desktop:  Tauri Shell ──► FastAPI Backend (10991)
 
 | Doc | Contents |
 |-----|----------|
-| `docs/TOOLS.md` | Full reference for all 14 tools with inputs, outputs, examples |
+| `docs/TOOLS.md` | Full reference for all 19 tools with inputs, outputs, examples |
 | `docs/SETUP.md` | Installation, Gazebo version requirements, WSL2 config, troubleshooting |
 | `docs/GAZEBO_VS_OTHERS.md` | Comparison with MuJoCo, Isaac Sim, and physics backends |
 | `llms.txt` | LLM index for Claude Desktop discovery |

@@ -2,10 +2,10 @@
 
 ## What this is
 General-purpose Gazebo simulation via MCP. Load any SDF world, control it,
-monitor state — all through MCP tools. 14 tools total (9 sim + 5 AI).
+monitor state — all through MCP tools. 19 tools total (13 sim + 5 AI + shutdown).
 
 ## Key paths
-- `src/gazebo_mcp/server.py` — 14 MCP tools
+- `src/gazebo_mcp/server.py` — 19 MCP tools
 - `web_sota/backend/server.py` — FastAPI backend (port 10991)
 - `web_sota/src/` — React frontend (port 10990)
 - `worlds/` — loaded SDF world depot

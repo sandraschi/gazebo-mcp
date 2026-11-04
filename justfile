@@ -8,6 +8,7 @@ serve:
 
 lint:
     uv run ruff check src/ web_sota/backend/
+    uv run pyright src/
 
 fmt:
     uv run ruff format --check src/ web_sota/backend/

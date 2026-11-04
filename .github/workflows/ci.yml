@@ -18,6 +18,7 @@ jobs:
       - run: uv sync --group dev
       - run: uv run ruff check src/ web_sota/backend/
       - run: uv run ruff format --check src/ web_sota/backend/
+      - run: uv run pyright src/
       - run: uv run pytest -x --tb=short -k "not slow"
       - uses: oven-sh/setup-bun@v2
         with:

@@ -17,7 +17,7 @@
 | Standard | Status | Notes |
 |----------|--------|-------|
 | Port registration (10990/10991) | ✅ | In WEBAPP_PORTS.md |
-| Tool annotations (READ_ONLY/MUTATING) | ✅ | All 14 tools |
+| Tool annotations (READ_ONLY/MUTATING/DESTRUCTIVE) | ✅ | All 19 tools |
 | `glama.json` | ✅ | Root |
 | `llms.txt` + `llms-full.txt` | ✅ | Root |
 | `prefab-ui` dependency | ✅ | In pyproject.toml |

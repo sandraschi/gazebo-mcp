@@ -423,3 +423,22 @@ await analyze_sim_logs(job_id="a1b2c3d4")
 await discover_model(description="ros2 robot arm URDF for Gazebo")
 await discover_model(description="ground vehicle SDF model")
 ```
+
+### gazebo_shutdown
+
+**Description:** DESTRUCTIVE. Stop all active sims, then terminate the server. Requires `confirmed=True`.
+
+**Inputs:**
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| confirmed | bool | Yes | Must be `True` (refuses otherwise) |
+
+**Output:**
+```json
+{"success": true, "stopped_jobs": ["abc12345"], "message": "gazebo-mcp server terminating."}
+```
+
+**Examples:**
+```python
+gazebo_shutdown(confirmed=True)
+```

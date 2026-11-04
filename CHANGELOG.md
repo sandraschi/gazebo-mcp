@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased] (deferred close-out 2026-11-04)
+- Closed assfix issues #1-#3: rebuilt `gazebo-expert` skill (109 lines, 19 real tools, 3 workflows); Biome debt cleared (53 findings fixed or suppressed-with-reason) with pre-commit hook + CI `biome:ci` step live; added Tools + Inbox pages, Zustand `store/llm.ts`, skill-first chat, page testids (all pages >=3)
+- Pyright gate added (`just lint`, CI) — src/ is 0-error clean; ty stays as local checker
+- Live-verified launcher contract: `/health` 200 (tool_count 19, gz_available true), `/api/tools` 19 entries, `POST /api/shutdown` frees the port
+- Doc sync: `docs/TOOLS.md` + `gazebo_shutdown` section, `CLAUDE.md`/`STATUS.md`/README 19-tool counts, `system.md` bundle prompt 14→19 with 5 missing tool entries
+- Corrected 2026-11-03 assess report: earlier `Select-String` greps lacked `-Recurse` (5.1 has no such param), understating testids and chat-page completeness — see correction note in report
+
 ## [Unreleased] (assfix 2026-11-03)
 - Security: CORS `allow_origins=["*"]` replaced with explicit origins + unconditional regex (credentials-safe)
 - Frontend: `API_BASE` same-origin by default, absolute only behind Tauri gate (`lib/api.ts`)

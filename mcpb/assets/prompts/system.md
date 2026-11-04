@@ -47,7 +47,7 @@ jobs/
     completed.txt     # Marker file for clean completion
 ```
 
-## Complete Tool Reference (14 tools)
+## Complete Tool Reference (19 tools)
 
 All tools return `{success: bool, ...}`. Always check success before proceeding.
 
@@ -88,6 +88,26 @@ L**ist all worlds** in the Gazebo SDF depot. **Output**: {success, worlds: {name
 #### list_jobs()
 
 L**ist active and completed** simulation jobs with state information. Active = RUNNING/STARTING/STOPPING. Completed = STOPPED/CRASHED/ERROR. **Output**: {success, active: [...], completed: [...], total}. Also scans job directories for orphaned metadata.
+
+#### topic_list()
+
+L**ist all active Gazebo topics** in the running simulation (`gz topic -l`). **Output**: {success, topics: [...], count}. **Error**: Gazebo not found or no sim running returns error.
+
+#### service_call()
+
+C**all an arbitrary Gazebo service** (spawn, delete, pause, custom) — the escape hatch beyond spawn_model. **Input**: service, req_type, rep_type, request, timeout ms. **Output**: {success, service, output}.
+
+#### rename_world()
+
+R**ename a depot world** (registry key + SDF file, name sanitized). **Input**: old_name, new_name. **Output**: {success, old_name, new_name}.
+
+#### delete_world()
+
+D**ELETE a world** from the depot (DESTRUCTIVE). Refuses while a live sim job uses the world — stop it first. **Input**: name. **Output**: {success, name}.
+
+#### gazebo_shutdown()
+
+S**top all active sims, then terminate the server** (DESTRUCTIVE). Requires confirmed=true. **Output**: {success, stopped_jobs: [...], message}.
 
 ### AI Workflow Tools
 
