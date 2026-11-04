@@ -1,8 +1,8 @@
 # gazebo-mcp — Product Requirements Document
 
 **Version**: 0.2.0  
-**Status**: Active  
-**Last Updated**: 2026-07-04  
+**Status**: Active — shipped, SOTA 94/100 self-assessed (2026-11-04)  
+**Last Updated**: 2026-11-04  
 
 ## 1. Purpose
 
@@ -10,20 +10,21 @@ General-purpose Gazebo simulator wrapper via MCP. Load worlds, control simulatio
 
 ## 2. Scope
 
-### In scope (v0.2-alpha)
+### In scope (v0.2 — shipped)
 
-| Feature | Priority | Description |
-|---------|----------|-------------|
-| Sim lifecycle | P0 | start/stop/state for `gz sim` background subprocesses |
-| World depot | P0 | load/list SDF world files with metadata |
-| Topic control | P0 | publish to Gazebo topics via `gz topic` |
-| Model spawning | P1 | spawn models into running simulation |
-| AI agentic workflows | P1 | multi-step sim orchestration via host LLM |
-| Natural language control | P1 | NL → topic payloads |
-| Conversational analysis | P1 | LLM reads sim state + logs, describes behaviour |
-| Smart model discovery | P2 | LLM generates SDF/URDF URLs, downloads + validates |
-| Web dashboard | P2 | React + Vite at 10990 |
-| CI | P1 | ruff lint + pytest on push/PR |
+| Feature | Priority | Description | Status |
+|---------|----------|-------------|--------|
+| Sim lifecycle | P0 | start/stop/state for `gz sim` background subprocesses | ✅ done |
+| World depot | P0 | load/list/rename/delete SDF world files with metadata | ✅ done |
+| Topic control + services | P0 | publish via `gz topic`, list topics, arbitrary `gz service` calls | ✅ done |
+| Model spawning | P1 | spawn models into running simulation | ✅ done |
+| AI agentic workflows | P1 | multi-step sim orchestration via host LLM (+Ollama fallback) | ✅ done |
+| Natural language control | P1 | NL → topic payloads | ✅ done |
+| Conversational analysis | P1 | LLM reads sim state + logs, describes behaviour | ✅ done |
+| Smart model discovery | P2 | LLM generates SDF/URDF URLs, HEAD-checks reachability | ✅ done |
+| Web dashboard (12 pages) | P2 | React + Vite: Dashboard, Inbox, Simulations, Demos, Worlds, Downloads, Tools, Skills, Logging, LLM chat, Settings, Help | ✅ done |
+| REST + MCP transports | P1 | FastAPI `/api/*`, `/mcp` mount with wired lifespan, `POST /api/shutdown` | ✅ done |
+| CI | P1 | ruff + format + pyright + pytest + tsc + biome + vite build | ✅ done |
 
 ### Out of scope (future)
 
@@ -41,9 +42,9 @@ MCP client -> FastMCP (10991) -> subprocess (gz sim)
                                    -> topic control via gz topic
 ```
 
-## 4. Tools (14 total)
+## 4. Tools (19 total)
 
-### Sim Tools (9)
+### Sim Tools (13)
 - `sim_status` — health check (Gazebo CLI, version, depot)
 - `load_world` — load SDF world into depot
 - `start_sim` — launch gz sim as background subprocess
@@ -51,6 +52,10 @@ MCP client -> FastMCP (10991) -> subprocess (gz sim)
 - `get_state` — query simulation state and metadata
 - `spawn_model` — spawn a model into running sim via gz service
 - `apply_control` — publish to a Gazebo topic
+- `topic_list` — list active Gazebo topics
+- `service_call` — arbitrary Gazebo service calls (spawn/delete/pause/custom)
+- `rename_world` — rename a depot world
+- `delete_world` — DESTRUCTIVE: delete a world (refuses while in use)
 - `list_worlds` — list all worlds in the depot
 - `list_jobs` — list active/completed simulation jobs
 
@@ -59,7 +64,10 @@ MCP client -> FastMCP (10991) -> subprocess (gz sim)
 - `natural_language_control` — NL → topic payloads
 - `analyze_sim_state` — describe sim environment state
 - `analyze_sim_logs` — root-cause analysis from sim stderr
-- `discover_model` — suggest + download SDF/URDF from description
+- `discover_model` — suggest + HEAD-check SDF/URDF URLs from description
+
+### Shutdown (1)
+- `gazebo_shutdown` — DESTRUCTIVE: stop all sims, terminate server (confirmed=true)
 
 ## 5. Ports
 

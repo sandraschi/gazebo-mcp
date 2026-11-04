@@ -9,9 +9,9 @@ uv run python -m gazebo_mcp          # MCP stdio mode
 .\start.ps1                           # Full web dashboard (port 10990/10991)
 ```
 
-## Tools (14)
+## Tools (19)
 
-### Sim Tools (9)
+### Sim Tools (13)
 1. **sim_status** — Health check: gz available, depot count, active jobs
 2. **load_world(uri, name)** — Load SDF/URDF world into depot from file/URL
 3. **spawn_model(uri, name, world)** — Spawn model via gz service in a running sim
@@ -19,38 +19,49 @@ uv run python -m gazebo_mcp          # MCP stdio mode
 5. **stop_sim(job_id)** — Stop running simulation by job_id
 6. **get_state(job_id)** — Read process state + metadata
 7. **apply_control(job_id, topic, command)** — Publish to a Gazebo topic via gz topic
-8. **list_worlds()** — List worlds in depot
-9. **list_jobs()** — List active/completed jobs
+8. **topic_list()** — List active Gazebo topics
+9. **service_call(service, req_type, rep_type, request, timeout)** — Arbitrary Gazebo service calls
+10. **rename_world(old_name, new_name)** — Rename a depot world
+11. **delete_world(name)** — DESTRUCTIVE: delete a world (refuses while in use)
+12. **list_worlds()** — List worlds in depot
+13. **list_jobs()** — List active/completed jobs
 
 ### AI Tools (5)
-10. **agentic_sim_workflow(goal, ctx)** — Multi-step orchestration via host LLM
-11. **natural_language_control(prompt, job_id, ctx)** — NL to topic/command
-12. **analyze_sim_state(job_id, ctx)** — LLM describes sim state
-13. **analyze_sim_logs(job_id, ctx)** — LLM diagnoses sim errors from logs
-14. **discover_model(description, ctx)** — LLM suggests SDF model URLs
+14. **agentic_sim_workflow(goal, ctx)** — Multi-step orchestration via host LLM
+15. **natural_language_control(prompt, job_id, ctx)** — NL to topic/command
+16. **analyze_sim_state(job_id, ctx)** — LLM describes sim state
+17. **analyze_sim_logs(job_id, ctx)** — LLM diagnoses sim errors from logs
+18. **discover_model(description, ctx)** — LLM suggests SDF model URLs (HEAD-checked)
+
+### Shutdown (1)
+19. **gazebo_shutdown(confirmed)** — DESTRUCTIVE: stop sims + terminate server
 
 ## Architecture
 
 ```
 src/gazebo_mcp/
 ├── __init__.py, __main__.py
-├── server.py              # 14 MCP tools, depot, WSL2 support
+├── server.py              # 19 MCP tools, depot, WSL2 support
+├── skills/gazebo-expert/  # SKILL.md served via GET /api/skills
 
 web_sota/
-├── backend/server.py      # FastAPI (port 10991)
-├── src/                   # React frontend (port 10990)
+├── backend/server.py      # FastAPI (port 10991) + /mcp mount + REST
+├── src/                   # React frontend (port 10990): 12 pages + llm store
+├── src/store/llm.ts       # Global LLM provider/model state (Zustand)
 └── e2e/                   # Playwright tests
 
 native/
-├── src/backend.rs         # Materialize + spawn backend
-├── tauri.conf.json        # NSIS config
-└── build.ps1              # Build pipeline
+├── src/backend.rs         # Tauri sidecar: materialize + spawn backend
+├── tauri.conf.json        # Tauri 2.x config (NSIS target)
+├── windows/hooks.nsh      # Kill backend processes on install/uninstall
+├── capabilities/          # Tauri capability sets
+└── build.ps1              # NSIS build pipeline
 ```
 
 ## Environment Variables
-- GAZEBO_MCP_PORT: HTTP port (set by Tauri; absent = stdio)
-- GAZEBO_MCP_HOST: bind address (default 127.0.0.1)
-- GAZEBO_MCP_TAURI: set by Tauri for CORS
+- GAZEBO_MCP_PORT: backend HTTP port (run_server.py + web backend; default 10991; absent in run_server.py = stdio)
+- GAZEBO_MCP_HOST: bind address for run_server.py / native sidecar (default 127.0.0.1; compose sets 0.0.0.0)
+- GAZEBO_MCP_TAURI: set by the Tauri sidecar (backend.rs) for the desktop build
 - GAZEBO_MCP_OLLAMA_MODEL: Ollama model name (default llama3.2:3b)
 
 ## Ports

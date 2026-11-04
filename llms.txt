@@ -1,20 +1,20 @@
 # gazebo-mcp
 
-A general-purpose Gazebo simulation server via MCP (15 tools).
+A general-purpose Gazebo simulation server via MCP (19 tools).
 
 ## Tools
 - sim_status — health check
-- load_world / list_worlds — world depot management
+- load_world / list_worlds / rename_world / delete_world — world depot management
 - spawn_model — spawn models into running sim
-- start_sim / stop_sim / list_jobs — simulation lifecycle
-- get_state / apply_control — sim state and topic control
+- start_sim / stop_sim / list_jobs / get_state — simulation lifecycle
+- topic_list / apply_control / service_call — topic + service control
 - agentic_sim_workflow — multi-step AI orchestration
 - natural_language_control — NL to topic commands
 - analyze_sim_state / analyze_sim_logs — AI analysis
 - discover_model — AI-powered model discovery
 - gazebo_shutdown — stop sims + terminate server (confirm-gated)
 
-All tools annotated with READ_ONLY / MUTATING for agent safety.
+All tools annotated with READ_ONLY / MUTATING / DESTRUCTIVE for agent safety.
 
 ## Setup
 ```powershell

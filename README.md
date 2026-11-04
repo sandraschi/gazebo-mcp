@@ -12,7 +12,7 @@ gazebo-mcp bridges Gazebo Garden/Harmonic with the MCP ecosystem. Load any SDF/U
 
 Built for the fleet simulation pipeline: gazebo-mcp provides a high-fidelity physics backend consumed by unitree-mcp, limx-robotics-mcp, and other robot-specific fleet MCPs for multi-robot scenarios, sensor simulation, and environment interaction.
 
-**New in 0.2.0:** Tool annotations (READ_ONLY/MUTATING), Ctrl+Scroll zoom in desktop app, Skills page, `/api/v1/diagnostics` endpoint, Tauri/NSIS build pipeline with full CUA smoke testing, session context injection (`.cursorrules` + plugin), Biome JS/TS linting, Docker support, Gazebo Fuel browser with tag/category filtering and one-click download.
+**New in 0.2.0:** Tool annotations (READ_ONLY/MUTATING/DESTRUCTIVE), Ctrl+Scroll zoom, Skills page, `/api/v1/diagnostics` endpoint, Tauri/NSIS scaffold with build script (`native/`), session context injection (`.cursorrules` + plugin), Biome JS/TS linting, Docker support, Gazebo Fuel browser with tag/category filtering and one-click download.
 
 ## Table of Contents
 
@@ -68,7 +68,7 @@ All 19 tools are annotated with READ_ONLY, MUTATING, or DESTRUCTIVE for agent sa
 
 ## Web Dashboard
 
-8-page React + Vite dashboard at `http://localhost:10990`:
+12-page React + Vite dashboard at `http://localhost:10990`:
 
 | Page | Features |
 |------|----------|
@@ -81,7 +81,7 @@ All 19 tools are annotated with READ_ONLY, MUTATING, or DESTRUCTIVE for agent sa
 | **Logging** | Log viewer with filters, tail mode, export JSON/CSV |
 | **LLM** | Chat with provider/model selectors, quick action cards |
 | **Settings** | World dir, jobs dir, LLM provider/model config |
-| **Help** | 4-tab help: Overview, Tools, Setup, Troubleshooting (dark-themed) |
+| **Help** | 6-tab help: Newbie start, Gazebo online, Fleet worlds, Tools, Setup, Troubleshooting (dark-themed) |
 
 AI features use the LLM through the `/api/llm/chat` endpoint, with Ollama auto-discovery.
 
@@ -114,6 +114,10 @@ Desktop:  Tauri Shell ──► FastAPI Backend (10991)
 | Doc | Contents |
 |-----|----------|
 | `docs/TOOLS.md` | Full reference for all 19 tools with inputs, outputs, examples |
+| `docs/CONFIGURATION.md` | All env vars, ports, depot/job paths in one place |
+| `docs/DEVELOPMENT.md` | Layout, commands, conventions, version-bump checklist |
+| `docs/TROUBLESHOOTING.md` | Gazebo-missing, crash, CORS, /mcp session, shutdown fixes |
+| `docs/ONBOARDING.md` | First-timer path: Gazebo/WSL2, Ollama, Docker, first sim |
 | `docs/SETUP.md` | Installation, Gazebo version requirements, WSL2 config, troubleshooting |
 | `docs/GAZEBO_VS_OTHERS.md` | Comparison with MuJoCo, Isaac Sim, and physics backends |
 | `llms.txt` | LLM index for Claude Desktop discovery |
@@ -137,7 +141,7 @@ Desktop:  Tauri Shell ──► FastAPI Backend (10991)
 | `.cursorrules` / `.windsurfrules` | Session context injection for Cursor/Windsurf |
 | `.claude-plugin/plugin.json` | Claude Code session-start hook |
 | `.github/copilot-instructions.md` | GitHub Copilot custom instructions |
-| `biome.json` | JS/TS linting config |
+| `web_sota/biome.json` | JS/TS linting config (Biome 1.9.4, enforced in CI + pre-commit) |
 | `Dockerfile` / `docker-compose.yml` | Containerized deployment |
 
 ## Footnotes

@@ -121,4 +121,4 @@ For MCP use, Gazebo doesn't need a display. Run without the GUI:
 gz sim -s empty.sdf    # server mode, no GUI
 ```
 
-MCP tools (`gz_topic_pub`, `gz_topic_list`, etc.) work in headless mode.
+MCP tools (`apply_control`, `topic_list`, etc.) work in headless mode.
