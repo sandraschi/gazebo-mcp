@@ -5,19 +5,23 @@ import Dashboard from "./pages/Dashboard";
 import Demos from "./pages/Demos";
 import Downloads from "./pages/Downloads";
 import Help from "./pages/Help";
+import Inbox from "./pages/Inbox";
 import LLM from "./pages/LLM";
 import Logging from "./pages/Logging";
 import Models from "./pages/Models";
 import Settings from "./pages/Settings";
 import Simulations from "./pages/Simulations";
 import Skills from "./pages/Skills";
+import Tools from "./pages/Tools";
 
 const navItems = [
 	{ to: "/", label: "Dashboard", icon: "\u{1F3E0}" },
+	{ to: "/inbox", label: "Inbox", icon: "📥" },
 	{ to: "/simulations", label: "Simulations", icon: "\u{1F3AE}" },
 	{ to: "/demos", label: "Demos", icon: "\u{1F9EA}" },
 	{ to: "/models", label: "Worlds", icon: "\u{1F4E6}" },
 	{ to: "/downloads", label: "Downloads", icon: "\u{2B07}\uFE0F" },
+	{ to: "/tools", label: "Tools", icon: "🔧" },
 	{ to: "/skills", label: "Skills", icon: "\u{1F4D6}" },
 	{ to: "/logging", label: "Logging", icon: "\u{1F4CA}" },
 	{ to: "/llm", label: "LLM", icon: "\u{1F916}" },
@@ -61,10 +65,12 @@ export default function App() {
 				<main className="flex-1 p-6 overflow-auto" data-testid="main-content">
 					<Routes>
 						<Route path="/" element={<Dashboard />} />
+						<Route path="/inbox" element={<Inbox />} />
 						<Route path="/simulations" element={<Simulations />} />
 						<Route path="/demos" element={<Demos />} />
 						<Route path="/models" element={<Models />} />
 						<Route path="/downloads" element={<Downloads />} />
+						<Route path="/tools" element={<Tools />} />
 						<Route path="/skills" element={<Skills />} />
 						<Route path="/logging" element={<Logging />} />
 						<Route path="/llm" element={<LLM />} />

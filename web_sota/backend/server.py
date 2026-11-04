@@ -193,6 +193,27 @@ async def capabilities():
     }
 
 
+@app.get("/api/tools")
+async def list_mcp_tools():
+    """Live MCP tool catalog (names, descriptions, annotations) for the Tools page."""
+    tools = await mcp.list_tools()
+    out = []
+    for t in tools:
+        ann = getattr(t, "annotations", None)
+        if ann is not None and hasattr(ann, "model_dump"):
+            ann = ann.model_dump()
+        elif ann is not None:
+            ann = {k: v for k, v in vars(ann).items() if not k.startswith("_")}
+        out.append(
+            {
+                "name": t.name,
+                "description": (t.description or "").split("\n")[0],
+                "annotations": ann,
+            }
+        )
+    return {"tools": out, "count": len(out)}
+
+
 @app.get("/api/worlds")
 async def worlds():
     return list_worlds()
