@@ -47,3 +47,11 @@ bootstrap:
 # Pack the Claude Desktop (.mcpb) bundle (mandatory per PACKAGING_STANDARDS)
 mcpb-pack:
     powershell.exe -NoProfile -File ./mcpb/pack.ps1
+
+# Stdio handshake smoke (release gate: initialize + tools/list, fails on non-JSON-RPC stdout)
+smoke-stdio:
+    uv run python scripts/smoke_stdio.py
+
+# Full Tauri NSIS installer build (gates: tsc, PyInstaller backend + smoke, embed, nsis)
+build-native:
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./native/build.ps1
