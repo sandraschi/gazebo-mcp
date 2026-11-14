@@ -22,5 +22,5 @@
 
 - Every tool returns `{success, message?, ...}` dialogic shape with `## Return Format` + `## Examples` in the docstring.
 - New tool? Update in the same commit: `server.py`, backend `diagnostics`/`capabilities` lists, `docs/TOOLS.md`, `README.md` tool table, `glama.json`, session-injection texts (`.cursorrules`, `hooks/hooks.json`).
-- Version convention: `pyproject.toml` version == `glama.json` version == backend `version` strings == `mcpb/manifest.json` version (0.2.0). Bump all four together.
+- Version convention: `pyproject.toml` == `glama.json` == backend `version` strings == `mcpb/manifest.json` == `web_sota/package.json` == `native/tauri.conf.json` == `.claude-plugin/plugin.json` (0.3.0). Bump all seven together; tag `vX.Y.Z` without suffix.
 - Windows: Gazebo runs via WSL2 (`wsl -e gz`); GUI mode renders through WSLg. `start_sim` logs to `jobs/<id>/runner.log` (never PIPE — undrained pipes deadlock chatty sims).
