@@ -1,7 +1,7 @@
 {
   "manifest_version": "0.3",
   "name": "gazebo-mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "General-purpose Gazebo simulator wrapper via MCP",
   "author": { "name": "Sandra Schipal", "url": "https://github.com/sandraschi" },
   "repository": { "type": "git", "url": "https://github.com/sandraschi/gazebo-mcp.git" },
