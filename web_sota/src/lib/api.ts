@@ -12,4 +12,4 @@ function isTauri(): boolean {
 	return "__TAURI__" in window || "__TAURI_INTERNALS__" in window || window.location.protocol === "tauri:";
 }
 
-export const API_BASE = isTauri() ? "http://127.0.0.1:10991" : "";
+export const API_BASE = isTauri() ? "http://127.0.0.1:11259" : "";
