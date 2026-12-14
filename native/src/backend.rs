@@ -13,7 +13,7 @@ pub struct BackendProcess(pub Mutex<Option<Child>>);
 
 // -- PER-REPO: Customize these constants --
 const BACKEND_NAME: &str = "gazebo-mcp-backend.exe";
-const BACKEND_PORT: u16 = 10991;
+const BACKEND_PORT: u16 = 11259;
 const BACKEND_TAG: &str = "gazebo-mcp-backend-x86_64-pc-windows-msvc.exe";
 const ENV_PORT: &str = "GAZEBO_MCP_PORT";
 const ENV_HOST: &str = "GAZEBO_MCP_HOST";
@@ -124,7 +124,7 @@ fn free_port(port: u16) -> bool {
         let poll_script = format!(
             "if (Get-NetTCPConnection -LocalPort {port} -ErrorAction SilentlyContinue) {{ 1 }} else {{ 0 }}"
         );
-        for i in 0..10 {
+        for i in 0..240 {
             let output = Command::new("powershell.exe")
                 .args(["-NoProfile", "-Command", &poll_script])
                 .stdout(Stdio::piped()).stderr(Stdio::null())
