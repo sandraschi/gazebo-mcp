@@ -2,7 +2,7 @@
   "$schema": "https://glama.ai/mcp/schemas/2025/server.json",
   "name": "gazebo-mcp",
   "description": "Gazebo simulation via MCP — load worlds, spawn models, control topics, run AI workflows",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "categories": ["Physics", "Robotics", "Simulation"],
   "tools": [
     {"name": "sim_status", "description": "Health check: gz available, depot, active jobs"},

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 (2026-11-04, release candidate)
+- Release hardening: native operator port 11259 (claimed via fleet-gate; was dev port 10991), backend `free_port` poll loop matches its 240s message, Tauri CSP + frontend gate follow the operator port
+- Version sync: pyproject/glama/manifest/backend/web/tauri/plugin all 0.3.0; tag `v0.3.0`
+- Deferred close-out (issues #1-#3) + full docs sync (see Unreleased sections below, now folded in)
+
 ## [Unreleased] (deferred close-out 2026-11-04)
 - Closed assfix issues #1-#3: rebuilt `gazebo-expert` skill (109 lines, 19 real tools, 3 workflows); Biome debt cleared (53 findings fixed or suppressed-with-reason) with pre-commit hook + CI `biome:ci` step live; added Tools + Inbox pages, Zustand `store/llm.ts`, skill-first chat, page testids (all pages >=3)
 - Pyright gate added (`just lint`, CI) — src/ is 0-error clean; ty stays as local checker

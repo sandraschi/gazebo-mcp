@@ -1,7 +1,7 @@
 # gazebo-mcp — Product Requirements Document
 
-**Version**: 0.2.0  
-**Status**: Active — shipped, SOTA 94/100 self-assessed (2026-11-04)  
+**Version**: 0.3.0  
+**Status**: Active — release candidate, SOTA 94/100 self-assessed (2026-11-04)  
 **Last Updated**: 2026-11-04  
 
 ## 1. Purpose
