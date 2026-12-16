@@ -7,6 +7,7 @@ import subprocess
 import time
 import uuid
 from pathlib import Path
+from platformdirs import user_data_dir
 
 import httpx
 from fastmcp import Context, FastMCP
@@ -33,9 +34,25 @@ _DESTRUCTIVE = {
 }
 _OLLAMA_MODEL = os.environ.get("GAZEBO_MCP_OLLAMA_MODEL", "llama3.2:3b")
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-WORLD_DIR = REPO_ROOT / "worlds"
-JOBS_DIR = REPO_ROOT / "jobs"
+# Returns the directory that should hold worlds/ and jobs/.
+# Running from the repo keeps the data inside the repository;
+# When installed fall back to the per-user application data dir.
+# GAZEBO_MCP_DATA_DIR overrides everything.
+def _data_root() -> Path:
+    override = os.environ.get("GAZEBO_MCP_DATA_DIR", "").strip()
+    if override:
+        path = Path(override).expanduser()
+        if not path.is_absolute():
+            path = Path.cwd() / path
+        return path.resolve()
+    repo_location = Path(__file__).resolve().parent.parent.parent
+    if (repo_location / "pyproject.toml").is_file():
+        return repo_location
+    return Path(user_data_dir("gazebo-mcp", appauthor=False)).resolve()
+
+DATA_ROOT = _data_root()
+WORLD_DIR = DATA_ROOT / "worlds"
+JOBS_DIR = DATA_ROOT / "jobs"
 DEPOT_FILE = WORLD_DIR / ".depot" / "registry.json"
 
 WORLD_DIR.mkdir(parents=True, exist_ok=True)
