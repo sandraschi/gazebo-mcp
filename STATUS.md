@@ -1,6 +1,6 @@
 # gazebo-mcp — Status
 
-**Version:** 0.2.0
+**Version:** 0.3.0 (release candidate)
 **Updated:** 2026-11-04
 **SOTA Score:** 94/100 self-assessed (assfix 2026-11-03 + deferred close-out 2026-11-04; cold-context rescore recommended)
 
@@ -50,7 +50,7 @@
 | CI (ruff/format/pyright/pytest/tsc/biome/build) | ✅ | `.github/workflows/ci.yml` |
 | `AGENTS.md` / `CLAUDE.md` | ✅ | 19 tools, 12 pages |
 | `.env.example` | ✅ | Root, no secrets |
-| `PRD.md` / `CHANGELOG.md` | ✅ | 0.2.0 + Unreleased entries |
+| `PRD.md` / `CHANGELOG.md` | ✅ | 0.3.0 RC entries |
 | Docs stack | ✅ | CONFIGURATION/DEVELOPMENT/TOOLS/TROUBLESHOOTING/ONBOARDING/SETUP |
 | `uv.lock` committed | ✅ | + pytest-cov, pyright in dev group |
 | `.gitignore` / `.mcpbignore` / `.gitattributes` | ✅ | *.mcpb/.env/*.bak/mcpb/src covered, eol=lf |
@@ -61,7 +61,7 @@
 | Issue | Severity | Notes |
 |-------|----------|-------|
 | No CUA-NSIS smoke test | Medium | `scripts/cua-smoke.py` + `cua-nsis-config.json` + `just cua-nsis-test` missing; README no longer claims one |
-| `native/` version 0.1.0 vs pyproject 0.2.0 | Low | Installer version sync (bump together on next NSIS build) |
+| `native/` version sync | ✅ | tauri.conf.json 0.3.0 == pyproject 0.3.0 |
 | e2e not in CI | Low | `web_sota/e2e/fleet-audit.spec.ts` exists; CI runs tsc/biome/build but no `playwright test` job |
 | `just e2e` uses bare `npx` | Low | No install guard; use frozen-lockfile bunx path |
 | No `@mcp.resource()` / `@mcp.prompt()` | Low | Live config via REST (`/api/skills`, `/api/capabilities`) covers the need; no carrier for prompts yet |
