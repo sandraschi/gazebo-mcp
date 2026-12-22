@@ -103,7 +103,7 @@ async def health():
     return {
         "status": "ok" if status.get("gz_available") else "degraded",
         "server": "gazebo-mcp",
-        "version": "0.2.0",
+        "version": "0.3.0",
         "uptime_seconds": int(time.time() - _server_start_time),
         "tool_count": 19,
         **status,
@@ -116,7 +116,7 @@ async def diagnostics():
     return {
         "status": "ok" if status.get("gz_available") else "degraded",
         "server": "gazebo-mcp",
-        "version": "0.2.0",
+        "version": "0.3.0",
         "uptime_seconds": int(time.time() - _server_start_time),
         "tool_count": 19,
         "tools": [
@@ -155,7 +155,7 @@ async def capabilities():
     """Standard fleet shape for webapp discovery."""
     return {
         "service": "gazebo-mcp",
-        "version": "0.2.0",
+        "version": "0.3.0",
         "status": "ok",
         "tool_count": 19,
         "tools": [
@@ -342,3 +342,4 @@ if __name__ == "__main__":
         if idx + 1 < len(sys.argv):
             os.environ["GAZEBO_MCP_PORT"] = sys.argv[idx + 1]
     run_dev()
+
