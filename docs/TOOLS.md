@@ -69,7 +69,7 @@ await load_world(uri="C:/worlds/my_world.sdf", name="my_world")
 **Inputs:**
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| uri | str | Yes | Path or URL to SDF/URDF model file |
+| uri | str | Yes | Path or URL to SDF/URDF model file. A Gazebo Fuel model URL fetches the whole model, meshes included |
 | name | str | Yes | Model name in the simulation |
 | world | str | No | World name inside Gazebo: `gz_world` from `start_sim` (default: "default") |
 

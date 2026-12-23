@@ -29,4 +29,4 @@ Expect `{"status": "ok"|"degraded", ...}` — `degraded` with `gz_available: fal
 
 - **WSL2 path translation is automatic** (`C:\...` → `/mnt/c/...`) only when Gazebo was found via WSL. If you installed a Windows `gz.exe` shim, remove it from PATH.
 - **Headless first.** GUI mode (`headless=False`) needs WSLg; on headless servers it crashes instantly. The log at `jobs/<id>/runner.log` tells you which.
-- **Fuel downloads need network.** `discover_model`/`worlds/load` from `fuel.gazebosim.org` HEAD-check URLs first; offline = `reachable: false`, not an error in your setup.
+- **Fuel downloads need network.** `discover_model` checks its suggested URLs first; offline = `reachable: false`, not an error in your setup. The Worlds page lists Fuel *worlds*; spawn a Fuel *model* with `spawn_model` and its URL (`https://fuel.gazebosim.org/1.0/<owner>/models/<name>`).

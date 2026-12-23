@@ -13,7 +13,7 @@
 | `ruff format --check` | ✅ clean |
 | `pyright src/` | ✅ 0 errors (CI + `just lint` gate) |
 | `ty check src/` | ✅ clean (local checker) |
-| `uv run pytest tests/ -q` | ✅ 82 pass, 3 of them against a real Gazebo (skipped in CI); coverage 61% without those |
+| `uv run pytest tests/ -q` | ✅ 98 pass, 5 of them against a real Gazebo (skipped in CI); coverage 62% without those |
 | `bun x tsc --noEmit` (web_sota) | ✅ 0 errors |
 | `bun run biome:ci` (web_sota) | ✅ 0 errors (config fixed to 1.9.4 schema; CI + pre-commit gate) |
 | `bun run build` (Vite) | ✅ built (CSS 25 KB, Tailwind gate passed) |
@@ -62,8 +62,6 @@
 | Issue | Severity | Notes |
 |-------|----------|-------|
 | CUA-NSIS smoke test never run | Medium | `scripts/cua-smoke.py` and `scripts/cua-nsis-config.json` exist; the config's `feature_smoke_path` (`/api/v1/system/info`) is not a route of this backend and `bridge_ok_text` is not in the UI, so the test cannot pass as configured |
-| Demos page cannot work | High | spawns into world `default` (shipped world is `empty_world`) and reports the wrong `cmd_vel` topic |
-| Fuel downloads | High | URL pattern in `routes/fuel.py` returned 404 for the model tried |
 | `agentic_sim_workflow` only plans | Medium | make it run tools, or remove it |
 | `native/` version sync | ✅ | tauri.conf.json 0.3.0 == pyproject 0.3.0 |
 | e2e not in CI | Low | `web_sota/e2e/fleet-audit.spec.ts` exists; CI runs tsc/biome/build but no `playwright test` job |
@@ -83,3 +81,5 @@
 | Bundle smoke in `mcpb/pack.ps1` passed on any clean exit | now requires the MCP handshake (`scripts/smoke_stdio.py`) |
 | Core sim tools: spawn and service calls always failed, sims stayed paused, failures reported as success | fixed, proven on Gazebo 10.1.0 (`tests/test_live_gazebo.py`) |
 | Any website could call the backend; names could leave `worlds/` and `jobs/` | origin check and name check |
+| Demos: spawned into world `default`, wrong `cmd_vel` topic, wheels turned about the wrong axis, cones all at the origin, no world on a fresh install | fixed, proven on Gazebo 10.1.0 |
+| Fuel tab listed models, not worlds, and every download was a 404; spawned Fuel models lacked their meshes | fixed, proven against the live Fuel server |
