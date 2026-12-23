@@ -4,10 +4,15 @@ import os
 import re
 import sys
 import time
+from pathlib import Path
 
 import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "web_sota" / "backend"))
+
+from routes import demos, fuel
 
 import gazebo_mcp.server as srv
 
@@ -31,6 +36,15 @@ MODEL = """<?xml version="1.0"?>
 </model></sdf>"""
 
 TOPIC = "/model/mcp_live_slider/cmd_vel"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def partition():
+    """Keep these sims apart from any other: `gz model` asks the first it finds."""
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("GZ_PARTITION", f"mcp_live_{os.getpid()}")
+        mp.setenv("WSLENV", f"GZ_PARTITION:{os.environ.get('WSLENV', '')}")
+        yield
 
 
 @pytest.fixture(scope="module")
@@ -113,3 +127,59 @@ def test_failures_are_reported(sim):
         f"/world/{sim['gz_world']}/control", "gz.msgs.Nope", "gz.msgs.Boolean", "x: 1"
     )
     assert bad_type["success"] is False
+
+
+@pytest.fixture
+def depot(tmp_path, monkeypatch):
+    monkeypatch.setattr(srv, "WORLD_DIR", tmp_path / "worlds")
+    monkeypatch.setattr(srv, "JOBS_DIR", tmp_path / "jobs")
+    monkeypatch.setattr(srv, "DEPOT_FILE", tmp_path / "worlds" / "registry.json")
+    monkeypatch.setattr(fuel, "WORLD_DIR", tmp_path / "worlds")
+    srv.WORLD_DIR.mkdir()
+    srv.JOBS_DIR.mkdir()
+
+
+async def test_slalom_demo(depot, monkeypatch):
+    # Own world name, so a sim the user runs in empty_world is not in the way.
+    world = demos.EMPTY_WORLD.replace("empty_world", "mcp_live_demo")
+    monkeypatch.setattr(demos, "EMPTY_WORLD", world)
+    r = await demos.run_demo(demos.RunDemoBody(demo_id="slalom_course"))
+    assert r["success"], r
+    try:
+        cone = numbers("cone_3")
+        assert cone[:3] == pytest.approx([5, 0, 0.25], abs=0.01)
+        driven = srv.apply_control(r["job_id"], r["cmd_vel_topic"], "linear: {x: 0.5}")
+        assert driven["success"], driven
+        time.sleep(1)
+        x, y, _, _, _, yaw = numbers(r["rover"])
+        assert x > 0.2
+        assert abs(y) < 0.05 and abs(yaw) < 0.05, "a straight command must go straight"
+    finally:
+        srv.stop_sim(r["job_id"])
+
+
+async def test_fuel_world_and_model(depot):
+    loaded = await fuel.load_from_fuel({"name": "OpenRobotics/Tugbot in Warehouse"})
+    assert loaded["success"], loaded
+    started = srv.start_sim(loaded["name"])
+    assert started["success"], started
+    try:
+        url = "https://fuel.gazebosim.org/1.0/OpenRobotics/models/Ambulance"
+        spawned = srv.spawn_model(url, "ambulance", started["gz_world"])
+        assert spawned["success"], spawned
+        missing = srv.spawn_model(f"{url}Nope", "nope", started["gz_world"])
+        assert missing["success"] is False
+        time.sleep(1)
+        state = srv.get_state(started["job_id"])
+        assert state["running"]
+        assert not [e for e in state["log_errors"] if ".obj" in e], "mesh is missing"
+    finally:
+        srv.stop_sim(started["job_id"])
+
+
+def numbers(model: str) -> list[float]:
+    """x, y, z, roll, pitch, yaw of a model in the running sim."""
+    out = srv._run_gz(["model", "-m", model, "-p"], 15).stdout
+    rows = re.findall(r"\[(-?[\d.]+) (-?[\d.]+) (-?[\d.]+)\]", out)
+    assert len(rows) >= 2, out
+    return [float(v) for row in rows[:2] for v in row]

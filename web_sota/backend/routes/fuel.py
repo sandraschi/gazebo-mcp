@@ -1,82 +1,85 @@
-"""Gazebo Fuel model browser — list, search, and download worlds."""
+"""Gazebo Fuel world browser - list, search, and download worlds."""
 
 import asyncio
+import re
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))
 
 import httpx
 from fastapi import APIRouter
 
-from gazebo_mcp.gz_cli import is_safe_name
-from gazebo_mcp.server import _BAD_NAME, WORLD_DIR, _load_depot, _save_depot
+from gazebo_mcp.gz_cli import is_safe_name, sdf_world_name
+from gazebo_mcp.server import WORLD_DIR, _load_depot, _save_depot
 
 router = APIRouter(tags=["Fuel"])
 
-_FUEL_BASE = "https://fuel.gazebosim.org"
-_FUEL_API = f"{_FUEL_BASE}/1.0/models"
+_FUEL_API = "https://fuel.gazebosim.org/1.0"
+_PAGE_SIZE = 100
 _FUEL_CACHE: list[dict] | None = None
 _FUEL_TAGS: list[str] | None = None
 
 
+def _depot_name(owner: str, world: str) -> str:
+    return re.sub(r"[^A-Za-z0-9.-]+", "_", f"{owner}_{world}").strip("_.")
+
+
+async def _get(url: str) -> httpx.Response:
+    resp = await asyncio.to_thread(httpx.get, url, follow_redirects=True, timeout=60)
+    resp.raise_for_status()
+    return resp
+
+
 @router.get("/api/fuel")
 async def list_fuel(search: str = "", tag: str = ""):
-    """List available models from Gazebo Fuel, optionally filtered by search text or tag."""
+    """List available worlds from Gazebo Fuel, optionally filtered by search text or tag."""
     global _FUEL_CACHE
     if _FUEL_CACHE is None:
-        all_models = []
+        all_worlds = []
         page = 1
         while True:
-            resp = await asyncio.to_thread(
-                httpx.get, f"{_FUEL_API}?page={page}&per_page=50", timeout=15
-            )
-            resp.raise_for_status()
+            resp = await _get(f"{_FUEL_API}/worlds?page={page}&per_page={_PAGE_SIZE}")
             data = resp.json()
-            if not data:
-                break
-            for m in data:
-                tags = m.get("tags") or []
-                all_models.append(
+            for w in data:
+                all_worlds.append(
                     {
-                        "name": f"{m['owner']}/{m['name']}",
-                        "owner": m["owner"],
-                        "model": m["name"],
-                        "tags": tags,
-                        "description": (m.get("description") or "")[:120],
-                        "downloads": m.get("downloads", 0),
-                        "license": m.get("license_name", ""),
-                        "download_url": f"{_FUEL_BASE}/{m['owner']}/models/{m['name']}/1/model.sdf",
+                        "name": f"{w['owner']}/{w['name']}",
+                        "depot_name": _depot_name(w["owner"], w["name"]),
+                        "tags": w.get("tags") or [],
+                        "description": (w.get("description") or "")[:120],
+                        "downloads": w.get("downloads", 0),
+                        "license": w.get("license_name", ""),
                     }
                 )
-            page += 1
-            if len(data) < 50:
+            if len(data) < _PAGE_SIZE:
                 break
-        _FUEL_CACHE = all_models
+            page += 1
+        _FUEL_CACHE = all_worlds
     results = _FUEL_CACHE
     if search:
         q = search.lower()
         results = [
-            m
-            for m in results
-            if q in str(m["name"]).lower()
-            or q in str(m.get("description") or "").lower()
+            w
+            for w in results
+            if q in w["name"].lower() or q in w["description"].lower()
         ]
     if tag:
-        results = [m for m in results if tag in [t.lower() for t in m.get("tags", [])]]
-    return {"models": results, "count": len(results), "total": len(_FUEL_CACHE)}
+        results = [w for w in results if tag in [t.lower() for t in w["tags"]]]
+    return {"worlds": results, "count": len(results), "total": len(_FUEL_CACHE)}
 
 
 @router.get("/api/fuel/tags")
 async def list_fuel_tags():
-    """List all unique tags across Fuel models for category filtering."""
+    """List all unique tags across Fuel worlds for category filtering."""
     global _FUEL_TAGS
     if _FUEL_TAGS is None:
         if _FUEL_CACHE is None:
             await list_fuel()
         seen = set()
-        for m in _FUEL_CACHE or []:
-            for t in m.get("tags") or []:
+        for w in _FUEL_CACHE or []:
+            for t in w["tags"]:
                 seen.add(t.lower())
         _FUEL_TAGS = sorted(seen)
     return {"tags": _FUEL_TAGS, "count": len(_FUEL_TAGS)}
@@ -84,28 +87,33 @@ async def list_fuel_tags():
 
 @router.post("/api/fuel/load")
 async def load_from_fuel(body: dict):
-    """Download a world from Gazebo Fuel by name."""
-    name = body.get("name", "")
-    if not name:
-        return {"success": False, "error": "name is required"}
-    depot = _load_depot()
-    safe_name = name.replace("/", "_")
-    if not is_safe_name(safe_name):
-        return dict(_BAD_NAME)
-    dest = WORLD_DIR / f"{safe_name}.sdf"
-    if "/" in name:
-        parts = name.split("/", 1)
-        url = f"{_FUEL_BASE}/{parts[0]}/models/{parts[1]}/1/model.sdf"
-    else:
-        url = name
+    """Download a world from Gazebo Fuel by its 'owner/world' name."""
+    owner, _, world = body.get("name", "").partition("/")
+    if not (is_safe_name(owner) and is_safe_name(world)):
+        return {"success": False, "error": "Invalid name: use 'owner/world'"}
+    name = _depot_name(owner, world)
+    dest = WORLD_DIR / f"{name}.sdf"
+    part = WORLD_DIR / f"{name}.part"
+    files = (
+        f"{_FUEL_API}/{quote(owner, safe='')}/worlds/{quote(world, safe='')}/tip/files"
+    )
     try:
-        resp = await asyncio.to_thread(
-            httpx.get, url, follow_redirects=True, timeout=60
-        )
-        resp.raise_for_status()
-        dest.write_bytes(resp.content)
-        depot[safe_name] = {"uri": url, "path": str(dest.resolve())}
-        _save_depot(depot)
-        return {"success": True, "name": safe_name, "path": str(dest)}
+        # The file name differs per world, and some also hold model files.
+        tree = (await _get(files)).json()["file_tree"]
+        for entry in tree:
+            if not entry["name"].endswith((".sdf", ".world")):
+                continue
+            url = f"{files}/{quote(entry['name'], safe='')}"
+            part.write_bytes((await _get(url)).content)
+            if sdf_world_name(part)[0] is None:
+                continue
+            part.replace(dest)
+            depot = _load_depot()
+            depot[name] = {"uri": url, "path": str(dest.resolve())}
+            _save_depot(depot)
+            return {"success": True, "name": name, "path": str(dest)}
+        return {"success": False, "error": "This Fuel entry has no usable world file"}
     except Exception as e:
         return {"success": False, "error": str(e)}
+    finally:
+        part.unlink(missing_ok=True)

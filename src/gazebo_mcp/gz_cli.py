@@ -7,9 +7,14 @@ exit code alone never proves success (checked against gz 10.1.0).
 import re
 import subprocess
 from pathlib import Path
+from urllib.parse import quote, unquote
 from xml.etree import ElementTree
 
 _BAD_NAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_FUEL_MODEL = re.compile(
+    r"https?://fuel\.(?:gazebosim|ignitionrobotics)\.org/(?:1\.0/)?"
+    r"([^/?#]+)/models/([^/?#]+)(?:/(\d+|tip)(?=/|$))?"
+)
 
 
 def is_safe_name(name: str) -> bool:
@@ -21,6 +26,20 @@ def is_safe_name(name: str) -> bool:
         and not name.startswith(".")
         and name == name.strip()
     )
+
+
+def fuel_model_url(uri: str) -> str | None:
+    """The URL Gazebo knows a Fuel model by, or None if uri is not one."""
+    found = _FUEL_MODEL.match(uri)
+    if not found:
+        return None
+    owner, name, version = found.groups()
+    url = f"https://fuel.gazebosim.org/1.0/{_quoted(owner)}/models/{_quoted(name)}"
+    return f"{url}/{version}" if version and version != "tip" else url
+
+
+def _quoted(part: str) -> str:
+    return quote(unquote(part), safe="")
 
 
 def text_format_string(value: str) -> str:

@@ -14,6 +14,7 @@ from fastmcp import Context, FastMCP
 from platformdirs import user_data_dir
 
 from gazebo_mcp.gz_cli import (
+    fuel_model_url,
     is_safe_name,
     log_errors,
     message_body,
@@ -272,7 +273,7 @@ def load_world(uri: str, name: str) -> dict:
 def spawn_model(uri: str, name: str, world: str = "default") -> dict:
     """Spawn a model into a running simulation via gz service.
 
-    uri: path or URL to SDF/URDF model file
+    uri: path or URL to SDF/URDF model file; a Gazebo Fuel model comes with its meshes
     name: model name in the simulation
     world: world name inside Gazebo, returned by start_sim as gz_world
 
@@ -291,7 +292,23 @@ def spawn_model(uri: str, name: str, world: str = "default") -> dict:
     if not is_safe_name(name):
         return dict(_BAD_NAME)
 
-    if uri.startswith(("http://", "https://")):
+    if fuel_url := fuel_model_url(uri):
+        # model.sdf alone would spawn without its meshes. Gazebo fetches the
+        # whole model into its own cache, and the include finds it there.
+        try:
+            result = _run_gz(["fuel", "download", "-u", fuel_url], 180)
+        except subprocess.TimeoutExpired:
+            return {"success": False, "error": f"Download timed out: {fuel_url}"}
+        output = f"{result.stdout}\n{result.stderr}".strip()
+        if result.returncode != 0 or "failed" in output.lower():
+            return {"success": False, "error": f"Failed to download model: {output}"}
+        model_path = WORLD_DIR / f"spawned_{name}.sdf"
+        model_path.write_text(
+            '<?xml version="1.0"?>\n<sdf version="1.9">'
+            f"<include><uri>{fuel_url}</uri></include></sdf>\n",
+            encoding="utf-8",
+        )
+    elif uri.startswith(("http://", "https://")):
         model_path = WORLD_DIR / f"spawned_{name}.sdf"
         try:
             resp = httpx.get(uri, follow_redirects=True, timeout=30)
@@ -1139,7 +1156,7 @@ async def discover_model(description: str, ctx: Context | None = None) -> dict:
 Suggest up to 4 URLs that might contain a Gazebo SDF or URDF robot model matching this description.
 Focus on https://fuel.gazebosim.org and GitHub raw URLs from known open-source robot repos.
 Return ONLY a JSON array of URLs, nothing else.
-Example: ["https://fuel.gazebosim.org/1.0/OpenRobotics/models/Thrall_V2/model.sdf"]"""
+Example: ["https://fuel.gazebosim.org/1.0/OpenRobotics/models/Ambulance/tip/files/model.sdf"]"""
 
     try:
         assert ctx is not None  # None falls through to the Ollama fallback below

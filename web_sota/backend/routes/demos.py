@@ -19,6 +19,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 import gazebo_mcp.server as gz
+from gazebo_mcp.gz_cli import is_safe_name
 
 router = APIRouter(tags=["Demos"], prefix="/api/demos")
 
@@ -43,6 +44,25 @@ GAZEBO_DEMOS = [
         "desc": "Rover plus 5 traffic cones in a row. Drive around them.",
     },
 ]
+
+
+EMPTY_WORLD = """<?xml version="1.0"?>
+<sdf version="1.9">
+  <world name="empty_world">
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <light type="directional" name="sun"><pose>0 0 10 0 0 0</pose></light>
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision"><geometry><plane><normal>0 0 1</normal></plane></geometry></collision>
+        <visual name="visual"><geometry><plane><normal>0 0 1</normal><size>20 20</size></plane></geometry></visual>
+      </link>
+    </model>
+  </world>
+</sdf>
+"""
 
 
 def _drive_lib() -> str:
@@ -91,8 +111,7 @@ def _rover_sdf(
     </link>
     <joint name="wheel_{tag}_joint" type="revolute">
       <parent>chassis</parent><child>wheel_{tag}</child>
-      <pose>{sx * wx} {sy * wy} {wz - z_body} 0 0 0</pose>
-      <axis><xyz>0 1 0</xyz>
+      <axis><xyz expressed_in="__model__">0 1 0</xyz>
         <limit><lower>-10000000000000000</lower><upper>10000000000000000</upper>
         <effort>10</effort><velocity>10</velocity></limit></axis>
     </joint>"""
@@ -116,7 +135,7 @@ def _rover_sdf(
 {jr}
       <wheel_separation>{width + 0.1:.3f}</wheel_separation>
       <wheel_radius>{radius}</wheel_radius>
-      <topic>cmd_vel</topic>
+      <topic>/model/{name}/cmd_vel</topic>
       <max_linear_velocity>2.0</max_linear_velocity>
       <max_angular_velocity>3.0</max_angular_velocity>
     </plugin>
@@ -125,10 +144,11 @@ def _rover_sdf(
 """
 
 
-def _cone_sdf(name: str, color: str) -> str:
+def _cone_sdf(name: str, x: float, color: str) -> str:
     return f"""<?xml version="1.0" ?>
 <sdf version="1.9">
   <model name="{name}">
+    <pose>{x} 0 0.25 0 0 0</pose>
     <static>true</static>
     <link name="cone_link">
       <visual name="v"><geometry><cone><radius>0.15</radius><length>0.5</length></cone></geometry>
@@ -227,47 +247,54 @@ async def run_demo(body: RunDemoBody):
         return {"success": False, "message": f"Unknown demo '{body.demo_id}'."}
     steps: list[str] = []
 
-    worlds = await asyncio.to_thread(gz.list_worlds)
-    if body.world_name not in worlds.get("worlds", {}):
+    if body.world_name not in gz._load_depot():
         local = gz.WORLD_DIR / f"{body.world_name}.sdf"
-        if not local.exists():
+        if is_safe_name(body.world_name) and local.is_file():
+            sdf = local.read_text(encoding="utf-8")
+        elif body.world_name == "empty_world":
+            sdf = EMPTY_WORLD  # worlds/ starts out empty
+        else:
             return {
                 "success": False,
                 "message": f"World '{body.world_name}' not in depot. Load one on the Worlds page first.",
             }
-        loaded = await asyncio.to_thread(gz.load_world, str(local), body.world_name)
-        if not loaded.get("success"):
-            return {"success": False, "message": f"load_world failed: {loaded}"}
+        await asyncio.to_thread(_register_sdf, body.world_name, sdf)
         steps.append(f"world '{body.world_name}' registered in depot")
 
     started = await asyncio.to_thread(gz.start_sim, body.world_name, True, "")
     if not started.get("success"):
         return {
             "success": False,
-            "message": f"start_sim failed: {started}",
+            "message": f"start_sim failed: {started.get('error')}",
             "steps": steps,
         }
     job_id = started["job_id"]
     steps.append(f"sim started (job {job_id}, headless)")
 
     rover = f"demo_rover_{job_id[:6]}"
-    info = await asyncio.to_thread(
-        _register_sdf, rover, _rover_sdf(rover, 0.6, 0.4, 0.2, 0.09, "0.1 0.6 0.9 1")
-    )
-    spawn = await asyncio.to_thread(gz.spawn_model, info["path"], rover, "default")
-    if not spawn.get("success"):
-        return {"success": False, "message": f"spawn failed: {spawn}", "steps": steps}
-    steps.append(f"rover '{rover}' spawned")
-
+    models = {rover: _rover_sdf(rover, 0.6, 0.4, 0.2, 0.09, "0.1 0.6 0.9 1")}
     if body.demo_id == "slalom_course":
-        colors = ["0.9 0.1 0.1 1", "0.95 0.95 0.95 1"] * 3
         for i in range(5):
-            cname = f"cone_{i}"
-            cinfo = await asyncio.to_thread(
-                _register_sdf, cname, _cone_sdf(cname, colors[i])
-            )
-            await asyncio.to_thread(gz.spawn_model, cinfo["path"], cname, "default")
-        steps.append("5 cones spawned (x=2..6, alternating)")
+            color = ["0.9 0.1 0.1 1", "0.95 0.95 0.95 1"][i % 2]
+            models[f"cone_{i}"] = _cone_sdf(f"cone_{i}", 2 + i, color)
+
+    for name, sdf in models.items():
+        # Kept with the job: these are models, not worlds for the depot.
+        path = gz.JOBS_DIR / job_id / f"{name}.sdf"
+        path.write_text(sdf, encoding="utf-8")
+        spawn = await asyncio.to_thread(
+            gz.spawn_model, str(path), name, started["gz_world"]
+        )
+        if not spawn.get("success"):
+            await asyncio.to_thread(gz.stop_sim, job_id)
+            return {
+                "success": False,
+                "message": f"Could not spawn '{name}', sim stopped: {spawn.get('error')}",
+                "steps": steps,
+            }
+    steps.append(f"rover '{rover}' spawned")
+    if len(models) > 1:
+        steps.append("5 cones spawned (x=2..6 m)")
 
     return {
         "success": True,
