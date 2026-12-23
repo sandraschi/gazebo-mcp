@@ -1,5 +1,6 @@
 use std::fs::{self, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
@@ -13,11 +14,12 @@ pub struct BackendProcess(pub Mutex<Option<Child>>);
 
 // -- PER-REPO: Customize these constants --
 const BACKEND_NAME: &str = "gazebo-mcp-backend.exe";
-const BACKEND_PORT: u16 = 10991;
+const BACKEND_PORT: u16 = 11282;
 const BACKEND_TAG: &str = "gazebo-mcp-backend-x86_64-pc-windows-msvc.exe";
 const ENV_PORT: &str = "GAZEBO_MCP_PORT";
 const ENV_HOST: &str = "GAZEBO_MCP_HOST";
 const ENV_TAURI: &str = "GAZEBO_MCP_TAURI";
+const HEALTH_PATH: &str = "/health";
 
 fn dev_backend_path() -> Option<PathBuf> {
     if !cfg!(debug_assertions) {
@@ -98,33 +100,58 @@ pub fn materialize_backend(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(clean)
 }
 
+/// True if the backend at 127.0.0.1:port answers HEALTH_PATH with HTTP 200.
+/// spawn_backend attaches to such a holder instead of killing it
+/// (TAURI_PRODUCTION_PITFALLS 15).
+fn port_holder_is_responsive(port: u16) -> bool {
+    let addr = match ("127.0.0.1", port).to_socket_addrs() {
+        Ok(mut addrs) => match addrs.next() {
+            Some(addr) => addr,
+            None => return false,
+        },
+        Err(_) => return false,
+    };
+    let mut stream = match TcpStream::connect_timeout(&addr, Duration::from_millis(500)) {
+        Ok(s) => s,
+        Err(_) => return false,
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(1500)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
+    let request = format!("GET {HEALTH_PATH} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+    if stream.write_all(request.as_bytes()).is_err() {
+        return false;
+    }
+    let mut buf = [0u8; 64];
+    let n = match stream.read(&mut buf) {
+        Ok(n) if n > 0 => n,
+        _ => return false,
+    };
+    String::from_utf8_lossy(&buf[..n]).split_whitespace().nth(1) == Some("200")
+}
+
+/// Kills only this app's own images, never the unidentified owner of the port
+/// (TAURI_PRODUCTION_PITFALLS 15), and never this process itself: free_port runs
+/// inside gazebo-mcp-native, so a kill by that image name without the own-PID
+/// exclusion ends the app at every start (TAURI_PRODUCTION_PITFALLS 16 #8).
 fn free_port(port: u16) -> bool {
     #[cfg(windows)]
     {
+        let self_pid = std::process::id();
         let img_kill = format!(
             "Stop-Process -Name 'gazebo-mcp-backend' -Force -ErrorAction SilentlyContinue; \
-             Stop-Process -Name 'gazebo-mcp-native' -Force -ErrorAction SilentlyContinue; \
-             taskkill /F /IM gazebo-mcp-backend.exe /T 2>$null; \
-             taskkill /F /IM gazebo-mcp-native.exe /T 2>$null"
+             Get-Process -Name 'gazebo-mcp-native' -ErrorAction SilentlyContinue \
+             | Where-Object {{ $_.Id -ne {self_pid} }} | Stop-Process -Force -ErrorAction SilentlyContinue; \
+             taskkill /F /IM gazebo-mcp-backend.exe /T 2>$null"
         );
         let _ = Command::new("powershell.exe")
             .args(["-NoProfile", "-Command", &img_kill])
             .stdout(Stdio::null()).stderr(Stdio::null())
             .status();
 
-        let port_kill = format!(
-            "Get-NetTCPConnection -LocalPort {port} -ErrorAction SilentlyContinue \
-            | ForEach-Object {{ taskkill /F /PID `$_.OwningProcess /T 2>$null }}"
-        );
-        let _ = Command::new("powershell.exe")
-            .args(["-NoProfile", "-Command", &port_kill])
-            .stdout(Stdio::null()).stderr(Stdio::null())
-            .status();
-
         let poll_script = format!(
             "if (Get-NetTCPConnection -LocalPort {port} -ErrorAction SilentlyContinue) {{ 1 }} else {{ 0 }}"
         );
-        for i in 0..10 {
+        for i in 0..240 {
             let output = Command::new("powershell.exe")
                 .args(["-NoProfile", "-Command", &poll_script])
                 .stdout(Stdio::piped()).stderr(Stdio::null())
@@ -138,17 +165,12 @@ fn free_port(port: u16) -> bool {
                 let _ = Command::new("powershell.exe")
                     .args(["-NoProfile", "-Command", &img_kill])
                     .status();
-                let _ = Command::new("powershell.exe")
-                    .args(["-NoProfile", "-Command", &port_kill])
-                    .status();
             }
             if i == 15 {
                 let elevated = format!(
                     "Start-Process powershell -Verb RunAs -WindowStyle Hidden -ArgumentList \
                      '-NoProfile -Command \"Stop-Process -Name gazebo-mcp-backend -Force -ErrorAction SilentlyContinue; \
-                     taskkill /F /IM gazebo-mcp-backend.exe /T 2>$null; \
-                     Get-NetTCPConnection -LocalPort {port} -ErrorAction SilentlyContinue | \
-                     ForEach-Object {{ taskkill /F /PID $_.OwningProcess /T 2>$null }}\"'"
+                     taskkill /F /IM gazebo-mcp-backend.exe /T 2>$null\"'"
                 );
                 let _ = Command::new("powershell.exe")
                     .args(["-NoProfile", "-Command", &elevated])
@@ -171,6 +193,18 @@ fn stop_managed_child(state: &BackendProcess) {
 
 pub fn spawn_backend(app: AppHandle, state: &BackendProcess) -> Result<String, String> {
     stop_managed_child(state);
+
+    // A healthy holder is attached to, not killed. state.0 stays None, so the
+    // exit handler does not kill a backend this instance never spawned.
+    if port_holder_is_responsive(BACKEND_PORT) {
+        log_line(
+            &app,
+            &format!("port {BACKEND_PORT} already serving and responsive - attaching instead of spawning a second backend"),
+        );
+        let _ = app.emit("backend-status", "ready");
+        return Ok(format!("Attached to existing backend on port {BACKEND_PORT}"));
+    }
+
     if !free_port(BACKEND_PORT) {
         let msg = format!("Could not free port {BACKEND_PORT} after 240s");
         log_line(&app, &msg);
