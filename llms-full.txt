@@ -15,7 +15,7 @@ uv run python -m gazebo_mcp          # MCP stdio mode
 1. **sim_status** — Health check: gz available, depot count, active jobs
 2. **load_world(uri, name)** — Load SDF/URDF world into depot from file/URL
 3. **spawn_model(uri, name, world)** — Spawn model via gz service in a running sim
-4. **start_sim(world_name, headless, extra_args)** — Start gz sim subprocess
+4. **start_sim(world_name, headless, extra_args, paused)** - Start gz sim subprocess, wait until its world is up, return job_id and gz_world
 5. **stop_sim(job_id)** — Stop running simulation by job_id
 6. **get_state(job_id)** — Read process state + metadata
 7. **apply_control(job_id, topic, command)** — Publish to a Gazebo topic via gz topic
@@ -27,7 +27,7 @@ uv run python -m gazebo_mcp          # MCP stdio mode
 13. **list_jobs()** — List active/completed jobs
 
 ### AI Tools (5)
-14. **agentic_sim_workflow(goal, ctx)** — Multi-step orchestration via host LLM
+14. **agentic_sim_workflow(goal, ctx)** - Plan a multi-step workflow via host LLM (runs no tools)
 15. **natural_language_control(prompt, job_id, ctx)** — NL to topic/command
 16. **analyze_sim_state(job_id, ctx)** — LLM describes sim state
 17. **analyze_sim_logs(job_id, ctx)** — LLM diagnoses sim errors from logs

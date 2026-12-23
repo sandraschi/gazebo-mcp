@@ -16,7 +16,7 @@ const TOOLS = [
 	{ name: "rename_world", desc: "Rename a depot world (registry + file)", group: "Core Sim" },
 	{ name: "list_worlds", desc: "List all worlds in the depot", group: "Core Sim" },
 	{ name: "list_jobs", desc: "List active and completed simulation jobs", group: "Core Sim" },
-	{ name: "agentic_sim_workflow", desc: "Multi-step simulation orchestration via host LLM", group: "AI Workflow" },
+	{ name: "agentic_sim_workflow", desc: "Plans a multi-step simulation (runs no tools)", group: "AI Workflow" },
 	{ name: "natural_language_control", desc: "NL commands to topic payloads", group: "AI Workflow" },
 	{ name: "analyze_sim_state", desc: "NL analysis of sim state", group: "AI Workflow" },
 	{ name: "analyze_sim_logs", desc: "Root-cause analysis from sim stderr", group: "AI Workflow" },

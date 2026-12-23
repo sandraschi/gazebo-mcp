@@ -18,7 +18,7 @@
     {"name": "rename_world", "description": "Rename a depot world"},
     {"name": "list_worlds", "description": "List worlds in depot"},
     {"name": "list_jobs", "description": "List active/completed jobs"},
-    {"name": "agentic_sim_workflow", "description": "Multi-step AI simulation workflow"},
+    {"name": "agentic_sim_workflow", "description": "Plan a multi-step simulation workflow (runs no tools)"},
     {"name": "natural_language_control", "description": "NL to Gazebo topic commands"},
     {"name": "analyze_sim_state", "description": "Describe sim state via LLM"},
     {"name": "analyze_sim_logs", "description": "Diagnose sim errors from logs"},
