@@ -13,7 +13,7 @@
 | `ruff format --check` | ✅ clean |
 | `pyright src/` | ✅ 0 errors (CI + `just lint` gate) |
 | `ty check src/` | ✅ clean (local checker) |
-| `uv run pytest tests/ -q` | ✅ 22/22 pass (coverage floor 30%, at 32.7%) |
+| `uv run pytest tests/ -q` | ✅ 82 pass, 3 of them against a real Gazebo (skipped in CI); coverage 61% without those |
 | `bun x tsc --noEmit` (web_sota) | ✅ 0 errors |
 | `bun run biome:ci` (web_sota) | ✅ 0 errors (config fixed to 1.9.4 schema; CI + pre-commit gate) |
 | `bun run build` (Vite) | ✅ built (CSS 25 KB, Tailwind gate passed) |
@@ -36,7 +36,7 @@
 | REST: `/api/v1/diagnostics` | ✅ | Tools, system info |
 | REST: `POST /api/shutdown` | ✅ | Orderly exit, live-proven |
 | MCP lifespan wiring (BUG-038) | ✅ | `mcp_app.lifespan(app)` composed |
-| CORS (credentials-safe) | ✅ | Explicit origins + unconditional regex, no `*` |
+| Browser origins | ✅ | Explicit origins only, others get 403 (`web_sota/backend/security.py`) |
 | Same-origin frontend + Tauri gate | ✅ | `lib/api.ts` (`""` default, absolute only in WebView) |
 | Zustand LLM store | ✅ | `web_sota/src/store/llm.ts` (LLM + Settings share it) |
 | Skill-first chat | ✅ | Fetches `/api/skills/gazebo-expert`, fallback string |
@@ -62,6 +62,9 @@
 | Issue | Severity | Notes |
 |-------|----------|-------|
 | CUA-NSIS smoke test never run | Medium | `scripts/cua-smoke.py` and `scripts/cua-nsis-config.json` exist; the config's `feature_smoke_path` (`/api/v1/system/info`) is not a route of this backend and `bridge_ok_text` is not in the UI, so the test cannot pass as configured |
+| Demos page cannot work | High | spawns into world `default` (shipped world is `empty_world`) and reports the wrong `cmd_vel` topic |
+| Fuel downloads | High | URL pattern in `routes/fuel.py` returned 404 for the model tried |
+| `agentic_sim_workflow` only plans | Medium | make it run tools, or remove it |
 | `native/` version sync | ✅ | tauri.conf.json 0.3.0 == pyproject 0.3.0 |
 | e2e not in CI | Low | `web_sota/e2e/fleet-audit.spec.ts` exists; CI runs tsc/biome/build but no `playwright test` job |
 | `just e2e` uses bare `npx` | Low | No install guard; use frozen-lockfile bunx path |
@@ -78,3 +81,5 @@
 | CI red since 2026-12-08: `biome` not a dependency of `web_sota` | `@biomejs/biome` 1.9.4 added as a dev dependency |
 | Lint and format failures in `src/gazebo_mcp/server.py` after PR 6; `platformdirs` imported but not declared | fixed, dependency declared |
 | Bundle smoke in `mcpb/pack.ps1` passed on any clean exit | now requires the MCP handshake (`scripts/smoke_stdio.py`) |
+| Core sim tools: spawn and service calls always failed, sims stayed paused, failures reported as success | fixed, proven on Gazebo 10.1.0 (`tests/test_live_gazebo.py`) |
+| Any website could call the backend; names could leave `worlds/` and `jobs/` | origin check and name check |

@@ -48,7 +48,7 @@ All 19 tools are annotated with READ_ONLY, MUTATING, or DESTRUCTIVE for agent sa
 | 2 | `load_world` | MUTATING | Load an SDF world file into the world depot |
 | 3 | `spawn_model` | MUTATING | Spawn a model into a running Gazebo simulation |
 | 4 | `start_sim` | MUTATING | Start physics stepping in a loaded world |
-| 5 | `stop_sim` | MUTATING | Stop physics stepping |
+| 5 | `stop_sim` | MUTATING | Stop a running simulation |
 | 6 | `get_state` | READ_ONLY | Read model poses, joint states, sensor data via Gazebo topics |
 | 7 | `apply_control` | MUTATING | Publish control commands (velocity, torque, position) via ROS 2 |
 | 8 | `topic_list` | READ_ONLY | List all active Gazebo topics in the running simulation |
@@ -57,7 +57,7 @@ All 19 tools are annotated with READ_ONLY, MUTATING, or DESTRUCTIVE for agent sa
 | 11 | `rename_world` | MUTATING | Rename a depot world (registry key + SDF file) |
 | 12 | `list_worlds` | READ_ONLY | List all worlds in the depot |
 | 13 | `list_jobs` | READ_ONLY | List active and completed simulation jobs |
-| 14 | `agentic_sim_workflow` | MUTATING | Multi-step Gazebo workflow via LLM sampling |
+| 14 | `agentic_sim_workflow` | MUTATING | Plan a multi-step Gazebo workflow via LLM sampling (runs no tools) |
 | 15 | `natural_language_control` | MUTATING | Control the sim via natural language ("move the robot forward 1m") |
 | 16 | `analyze_sim_state` | READ_ONLY | State analysis — contact forces, joint limits, odometry drift |
 | 17 | `analyze_sim_logs` | READ_ONLY | Parse Gazebo server logs for warnings and errors |

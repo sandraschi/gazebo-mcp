@@ -6,6 +6,14 @@
 - Fixed (2026-12-23): the installed app no longer kills itself at start (`free_port` excluded its own process from the kill by image name) and no longer kills whatever process owns its port; a healthy backend on the port is attached to instead
 - Fixed (2026-12-23): `@biomejs/biome` is a dev dependency of `web_sota` (CI failed on `biome: command not found` since 2026-12-08); `platformdirs` declared as a dependency; lint and format clean again after PR #6
 - Changed (2026-12-23): `mcpb/pack.ps1` no longer accepts a bare clean exit of the packaged entry point; it runs the MCP handshake (`scripts/smoke_stdio.py`, new `just smoke-stdio`) against the unpacked bundle
+- Fixed (2026-12-23): `spawn_model` and `service_call` failed on every call (missing `-s`, braces around the request). Proven against Gazebo 10.1.0 in `tests/test_live_gazebo.py`
+- Fixed (2026-12-23): `start_sim` left physics paused with no working way to unpause; it now runs unless `paused=True`, waits until the world is up and returns `gz_world`
+- Fixed (2026-12-23): failures reported as success: worlds that do not load, unanswered or refused service calls, topics nobody listens to, `stop_sim` on jobs of an earlier server, empty Ollama replies, `natural_language_control` publishing. The Simulations page now shows start/stop errors
+- Fixed (2026-12-23): `natural_language_control` could not parse commands with nested braces
+- Changed (2026-12-23): `agentic_sim_workflow` returns `plan` and `executed: false` instead of claiming "Workflow completed" (`plan_and_result` is gone); it never ran tools
+- Changed (2026-12-23): sims are stopped when the server exits cleanly, since no later server can stop them
+- Security (2026-12-23): any website could call the backend from the user's browser. Only the app's own origins are accepted now, others get 403 (opt in with `GAZEBO_MCP_ALLOWED_ORIGINS`)
+- Security (2026-12-23): world names and job ids could point outside `worlds/` and `jobs/` (`../../x`); they are rejected
 - User data files are saved under the user's data folder when installed (PR #6, Pavel Petrykin)
 - Deferred close-out (issues #1-#3) + full docs sync (see Unreleased sections below, now folded in)
 

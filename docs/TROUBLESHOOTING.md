@@ -13,7 +13,7 @@
 ## Dashboard shows backend unreachable but curl 200s
 
 - The dashboard uses same-origin `/api/...` via the vite proxy in dev. If you opened the frontend on a LAN/Tailscale hostname, an old absolute `API_BASE` build is the cause — rebuild (`bun run build`) so `lib/api.ts` resolves to `""`. Do not widen CORS to cover dev hostnames; fix the URL.
-- CORS failures surface as `Access-Control-Allow-Origin: null` on `127.0.0.1:10991` with `Origin: http://goliath:10990`. Allowed origins: localhost/127.0.0.1, `tauri.localhost`, and the fleet regex. `*` is never valid with credentials.
+- A 403 `Origin not allowed` means the page was opened under a host name the backend does not know, e.g. `http://goliath:10990`. Allowed by default: localhost/127.0.0.1 on the frontend and backend ports, and Tauri. Add others with `GAZEBO_MCP_ALLOWED_ORIGINS`; the check exists because any website could otherwise start programs and write files through the backend.
 
 ## MCP client: `Session terminated` on /mcp while /health is 200
 
