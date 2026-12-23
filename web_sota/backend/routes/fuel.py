@@ -9,7 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))
 import httpx
 from fastapi import APIRouter
 
-from gazebo_mcp.server import WORLD_DIR, _load_depot, _save_depot
+from gazebo_mcp.gz_cli import is_safe_name
+from gazebo_mcp.server import _BAD_NAME, WORLD_DIR, _load_depot, _save_depot
 
 router = APIRouter(tags=["Fuel"])
 
@@ -89,6 +90,8 @@ async def load_from_fuel(body: dict):
         return {"success": False, "error": "name is required"}
     depot = _load_depot()
     safe_name = name.replace("/", "_")
+    if not is_safe_name(safe_name):
+        return dict(_BAD_NAME)
     dest = WORLD_DIR / f"{safe_name}.sdf"
     if "/" in name:
         parts = name.split("/", 1)

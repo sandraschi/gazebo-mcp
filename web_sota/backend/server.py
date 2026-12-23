@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from gazebo_mcp.server import (
+    _stop_all_sims,
     delete_world,
     get_state,
     list_jobs,
@@ -32,6 +33,7 @@ from web_sota.backend.routes.fuel import router as fuel_router
 from web_sota.backend.routes.logging import router as logging_router
 from web_sota.backend.routes.mesh import router as mesh_router
 from web_sota.backend.routes.settings import router as settings_router
+from web_sota.backend.security import ALLOWED_ORIGINS, OriginGuard
 
 _server_start_time = time.time()
 
@@ -52,16 +54,10 @@ app = FastAPI(title="gazebo-mcp", lifespan=lifespan)
 
 mcp_app = mcp.http_app(path="/")
 
+app.add_middleware(OriginGuard)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://127.0.0.1:10990",
-        "http://localhost:10990",
-        "tauri://localhost",
-        "http://tauri.localhost",
-        "https://tauri.localhost",
-    ],
-    allow_origin_regex=r"https?://((127\.0\.0\.1|localhost)(:\d+)?|tauri\.localhost(:\d+)?|[a-z0-9-]+(\.[a-z0-9-]+)*(:\d+)?)",
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -226,7 +222,8 @@ async def simulations():
 
 @app.post("/api/simulations/start")
 async def sim_start(body: dict):
-    return start_sim(
+    return await asyncio.to_thread(
+        start_sim,
         world_name=body.get("world_name", ""),
         headless=body.get("headless", True),
         extra_args=body.get("extra_args", ""),
@@ -235,7 +232,7 @@ async def sim_start(body: dict):
 
 @app.post("/api/simulations/stop")
 async def sim_stop(body: dict):
-    return stop_sim(job_id=body.get("job_id", ""))
+    return await asyncio.to_thread(stop_sim, job_id=body.get("job_id", ""))
 
 
 @app.get("/api/simulations/{job_id}/state")
@@ -256,7 +253,10 @@ async def api_shutdown():
         import time as _time
 
         _time.sleep(0.5)
-        os._exit(0)
+        try:
+            _stop_all_sims()  # os._exit skips the atexit handler
+        finally:
+            os._exit(0)
 
     threading.Thread(target=_delayed_exit, daemon=True).start()
     return {"status": "shutting_down"}
