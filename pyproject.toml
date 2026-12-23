@@ -30,6 +30,7 @@ packages = ["src/gazebo_mcp"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+markers = ["slow: needs an installed Gazebo; CI runs -k 'not slow'"]
 addopts = "--cov=src/gazebo_mcp --cov-fail-under=30 --cov-report=term-missing"
 
 [tool.ruff]
