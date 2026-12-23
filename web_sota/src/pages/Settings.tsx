@@ -24,7 +24,7 @@ export default function Settings() {
 	const [jobsDir, setJobsDir] = useState("");
 	const [toast, setToast] = useState("");
 
-	const { providers, selectedProvider, selectedModel, load, select } = useLlmStore();
+	const { providers, selectedProvider, selectedModel, load, select, available } = useLlmStore();
 	const [testResult, setTestResult] = useState("");
 
 	const fetchEnv = useCallback(async () => {
@@ -99,7 +99,7 @@ export default function Settings() {
 	};
 
 	const providerModels = providers[selectedProvider] || providers.ollama || [];
-	const providerReachable = !!providers[selectedProvider];
+	const providerReachable = available;
 
 	return (
 		<div className="max-w-3xl" data-testid="settings">

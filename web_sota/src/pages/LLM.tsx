@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { API_BASE } from "../lib/api";
 import { useLlmStore } from "../store/llm";
 
 const HISTORY_KEY = "gazebo-mcp-chat-history";
@@ -50,7 +51,7 @@ export default function LLM() {
 	const [chat, setChat] = useState<ChatMessage[]>(() => loadHistory());
 	const [input, setInput] = useState("");
 	const [loading, setLoading] = useState(false);
-	const { providers, selectedProvider, selectedModel, load, select } = useLlmStore();
+	const { providers, selectedProvider, selectedModel, load, select, loaded, available } = useLlmStore();
 	const [skillText, setSkillText] = useState("");
 	const [personality, setPersonality] = useState(() => localStorage.getItem(PERSONALITY_KEY) || "Research Assistant");
 	const [customPrompt, setCustomPrompt] = useState("");
@@ -59,7 +60,7 @@ export default function LLM() {
 	useEffect(() => {
 		load();
 		// Skill-first: prefer the live gazebo-expert skill as the base system prompt.
-		fetch("/api/skills/gazebo-expert")
+		fetch(`${API_BASE}/api/skills/gazebo-expert`)
 			.then((r) => (r.ok ? r.json() : null))
 			.then((d) => {
 				if (d && typeof d.content === "string" && d.content.length > 0) setSkillText(d.content);
@@ -82,7 +83,7 @@ export default function LLM() {
 			});
 			setLoading(true);
 			try {
-				const r = await fetch("/api/llm/chat", {
+				const r = await fetch(`${API_BASE}/api/llm/chat`, {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({
@@ -165,6 +166,7 @@ export default function LLM() {
 						value={selectedModel}
 						onChange={(e) => select(selectedProvider, e.target.value)}
 					>
+						{providerModels.length === 0 && <option value={selectedModel}>no models found</option>}
 						{providerModels.map((m: any) => (
 							<option key={m.name} value={m.name}>
 								{m.name}
@@ -172,6 +174,16 @@ export default function LLM() {
 						))}
 					</select>
 				</div>
+				{loaded && (
+					<div
+						data-testid="llm-provider-status"
+						className={`text-xs px-2 py-1.5 rounded-lg border ${available ? "border-emerald-700 text-emerald-300" : "border-amber-700 text-amber-300"}`}
+					>
+						{available
+							? `Ollama reachable, ${providerModels.length} model${providerModels.length === 1 ? "" : "s"}`
+							: "No models: the backend or Ollama (127.0.0.1:11434) is not reachable - chat will fail until both run"}
+					</div>
+				)}
 				<div>
 					<label className="text-xs text-slate-400 mr-2">Personality:</label>
 					<select

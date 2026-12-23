@@ -289,9 +289,10 @@ async def llm_providers():
         r = await asyncio.to_thread(
             httpx.get, "http://127.0.0.1:11434/api/tags", timeout=3
         )
-        return {"ollama": r.json().get("models", [{"name": "llama3.2:3b"}])}
+        return {"ollama": r.json().get("models", []), "ollama_available": True}
     except Exception:
-        return {"ollama": [{"name": "llama3.2:3b"}]}
+        # Ollama not reachable: report that, never a made-up model list.
+        return {"ollama": [], "ollama_available": False}
 
 
 @app.post("/api/llm/chat")
