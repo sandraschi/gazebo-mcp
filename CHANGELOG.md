@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 (2026-11-04, release candidate)
+- Release hardening: native operator port 11282 (registered as gazebo-mcp-native in WEBAPP_PORTS.md; was dev port 10991), backend `free_port` poll loop matches its 240s message, Tauri CSP + frontend gate follow the operator port
+- Version sync: pyproject/glama/manifest/backend/web/tauri/plugin/native crate all 0.3.0. Not released: no `v0.3.0` tag or GitHub release exists yet (state 2026-12-23)
+- Fixed (2026-12-23): the installed app no longer kills itself at start (`free_port` excluded its own process from the kill by image name) and no longer kills whatever process owns its port; a healthy backend on the port is attached to instead
+- Fixed (2026-12-23): `@biomejs/biome` is a dev dependency of `web_sota` (CI failed on `biome: command not found` since 2026-12-08); `platformdirs` declared as a dependency; lint and format clean again after PR #6
+- Changed (2026-12-23): `mcpb/pack.ps1` no longer accepts a bare clean exit of the packaged entry point; it runs the MCP handshake (`scripts/smoke_stdio.py`, new `just smoke-stdio`) against the unpacked bundle
+- User data files are saved under the user's data folder when installed (PR #6, Pavel Petrykin)
+- Deferred close-out (issues #1-#3) + full docs sync (see Unreleased sections below, now folded in)
+
 ## [Unreleased] (deferred close-out 2026-11-04)
 - Closed assfix issues #1-#3: rebuilt `gazebo-expert` skill (109 lines, 19 real tools, 3 workflows); Biome debt cleared (53 findings fixed or suppressed-with-reason) with pre-commit hook + CI `biome:ci` step live; added Tools + Inbox pages, Zustand `store/llm.ts`, skill-first chat, page testids (all pages >=3)
 - Pyright gate added (`just lint`, CI) — src/ is 0-error clean; ty stays as local checker
