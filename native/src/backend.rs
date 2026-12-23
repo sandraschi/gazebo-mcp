@@ -45,13 +45,8 @@ fn log_line(app: &AppHandle, message: &str) {
 fn resolve_bundled_backend(app: &AppHandle) -> Result<PathBuf, String> {
     let mut tried = Vec::new();
 
-    if let Ok(path) = app.path().resolve(BACKEND_NAME, BaseDirectory::Resource) {
-        tried.push(path.display().to_string());
-        if path.exists() {
-            return Ok(path);
-        }
-    }
-
+    // resources/ only, never a flat copy beside the exe: a stale flat copy
+    // would shadow the real backend (TAURI_PRODUCTION_PITFALLS F, 16 #19).
     let resources_path = format!("resources/{BACKEND_NAME}");
     if let Ok(path) = app.path().resolve(&resources_path, BaseDirectory::Resource) {
         tried.push(path.display().to_string());
