@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { API_BASE } from "../lib/api";
 
 export default function Skills() {
 	const [skills, setSkills] = useState<{ name: string; title: string }[]>([]);
@@ -7,7 +8,7 @@ export default function Skills() {
 	const [loading, setLoading] = useState(false);
 
 	useEffect(() => {
-		fetch("/api/skills")
+		fetch(`${API_BASE}/api/skills`)
 			.then((r) => r.json())
 			.then((d) => setSkills(d.skills || []))
 			.catch(() => {});
@@ -19,7 +20,7 @@ export default function Skills() {
 			return;
 		}
 		setLoading(true);
-		fetch(`/api/skills/${selected}`)
+		fetch(`${API_BASE}/api/skills/${selected}`)
 			.then((r) => r.json())
 			.then((d) => setContent(d.content || "Skill not found"))
 			.catch(() => setContent("Failed to load skill"))

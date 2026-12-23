@@ -1,4 +1,5 @@
 import { BrowserRouter, NavLink, Route, Routes } from "react-router-dom";
+import BackendStatus from "./components/BackendStatus";
 import FloatingChat from "./components/FloatingChat";
 import { useZoom } from "./lib/use-zoom";
 import Dashboard from "./pages/Dashboard";
@@ -63,6 +64,7 @@ export default function App() {
 			<div className="flex min-h-screen bg-slate-950" data-testid="app-shell">
 				<Sidebar />
 				<main className="flex-1 p-6 overflow-auto" data-testid="main-content">
+					<BackendStatus />
 					<Routes>
 						<Route path="/" element={<Dashboard />} />
 						<Route path="/inbox" element={<Inbox />} />

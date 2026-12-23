@@ -48,7 +48,7 @@ export default function Dashboard() {
 
 	const fetchStatus = useCallback(async () => {
 		try {
-			const r = await fetch("/api/health");
+			const r = await fetch(`${API_BASE}/api/health`);
 			if (r.ok) setStatus(await r.json());
 		} catch {}
 	}, []);

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { API_BASE } from "../lib/api";
 
 interface WorldEntry {
 	uri: string;
@@ -33,7 +34,7 @@ export default function Models() {
 
 	const fetchWorlds = useCallback(async () => {
 		try {
-			const r = await fetch("/api/worlds");
+			const r = await fetch(`${API_BASE}/api/worlds`);
 			if (r.ok) {
 				const d = await r.json();
 				if (d.worlds) setWorlds(d.worlds);
@@ -51,7 +52,7 @@ export default function Models() {
 			const params = new URLSearchParams();
 			if (fuelSearch) params.set("search", fuelSearch);
 			if (fuelTag) params.set("tag", fuelTag);
-			const r = await fetch(`/api/fuel?${params}`);
+			const r = await fetch(`${API_BASE}/api/fuel?${params}`);
 			if (r.ok) setFuel((await r.json()).models || []);
 		} catch {}
 		setFuelLoading(false);
@@ -60,7 +61,7 @@ export default function Models() {
 	useEffect(() => {
 		if (tab === "fuel") {
 			fetchFuel();
-			fetch("/api/fuel/tags")
+			fetch(`${API_BASE}/api/fuel/tags`)
 				.then(async (r) => {
 					if (r.ok) {
 						const d = await r.json();
@@ -76,7 +77,7 @@ export default function Models() {
 		setLoading(true);
 		setMessage("");
 		try {
-			const r = await fetch("/api/worlds/load", {
+			const r = await fetch(`${API_BASE}/api/worlds/load`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ name, uri }),
@@ -100,7 +101,7 @@ export default function Models() {
 		setDownloading(modelName);
 		setMessage(`Downloading ${modelName}...`);
 		try {
-			const r = await fetch("/api/fuel/load", {
+			const r = await fetch(`${API_BASE}/api/fuel/load`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ name: modelName }),
