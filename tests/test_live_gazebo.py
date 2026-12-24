@@ -131,6 +131,8 @@ def test_failures_are_reported(sim):
 
 @pytest.fixture
 def depot(tmp_path, monkeypatch):
+    # The module's own sim still runs: without this `gz model` may ask that world.
+    monkeypatch.setenv("GZ_PARTITION", f"mcp_live_{os.getpid()}_{tmp_path.name}")
     monkeypatch.setattr(srv, "WORLD_DIR", tmp_path / "worlds")
     monkeypatch.setattr(srv, "JOBS_DIR", tmp_path / "jobs")
     monkeypatch.setattr(srv, "DEPOT_FILE", tmp_path / "worlds" / "registry.json")

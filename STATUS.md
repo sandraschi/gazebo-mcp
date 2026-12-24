@@ -1,9 +1,9 @@
 # gazebo-mcp — Status
 
-**Version:** 0.3.0 (release candidate)
-**Updated:** 2026-12-23
+**Version:** 0.3.0
+**Updated:** 2026-12-24
 **SOTA Score:** 0/100 in the cold assessment of 2026-12-22 (`docs/assess-reports/2026-12-22.md`: 0 critical, 11 high, 29 medium, 12 low). The 94/100 of 2026-11-04 was self-assessed and did not hold up. Fixes since then are listed under `Fixed 2026-12-23`; the rows below are the 2026-11-04 self-assessment and have not all been re-verified.
-**Release:** none published. 0.3.0 is prepared in the tree; no installer has been built or started yet.
+**Release:** v0.3.0: Windows installer (unsigned) and `.mcpb` on [GitHub Releases](https://github.com/sandraschi/gazebo-mcp/releases). Build and installer test record: `BUILD_LOG.md`.
 
 ## Build Gates
 
@@ -13,7 +13,7 @@
 | `ruff format --check` | ✅ clean |
 | `pyright src/` | ✅ 0 errors (CI + `just lint` gate) |
 | `ty check src/` | ✅ clean (local checker) |
-| `uv run pytest tests/ -q` | ✅ 98 pass, 5 of them against a real Gazebo (skipped in CI); coverage 62% without those |
+| `uv run pytest tests/ -q` | ✅ 100 pass, 5 of them against a real Gazebo (skipped in CI); coverage 62% without those |
 | `bun x tsc --noEmit` (web_sota) | ✅ 0 errors |
 | `bun run biome:ci` (web_sota) | ✅ 0 errors (config fixed to 1.9.4 schema; CI + pre-commit gate) |
 | `bun run build` (Vite) | ✅ built (CSS 25 KB, Tailwind gate passed) |
@@ -61,7 +61,6 @@
 
 | Issue | Severity | Notes |
 |-------|----------|-------|
-| CUA-NSIS smoke test never run | Medium | `scripts/cua-smoke.py` and `scripts/cua-nsis-config.json` exist; the config's `feature_smoke_path` (`/api/v1/system/info`) is not a route of this backend and `bridge_ok_text` is not in the UI, so the test cannot pass as configured |
 | `agentic_sim_workflow` only plans | Medium | make it run tools, or remove it |
 | `native/` version sync | ✅ | tauri.conf.json 0.3.0 == pyproject 0.3.0 |
 | e2e not in CI | Low | `web_sota/e2e/fleet-audit.spec.ts` exists; CI runs tsc/biome/build but no `playwright test` job |
@@ -73,7 +72,7 @@
 
 | Finding | Fix |
 |---------|-----|
-| Installed app killed itself at start (`free_port` name-killed its own image) | own PID excluded; compile-checked, app not yet built or started |
+| Installed app killed itself at start (`free_port` name-killed its own image) | own PID excluded; proven by the installer smoke test |
 | `free_port` killed whatever owned the port (three places, one elevated) | removed; a healthy holder on `/health` is attached to instead |
 | Operator port 11259 belonged to devcraft | 11282, registered as `gazebo-mcp-native` in WEBAPP_PORTS.md |
 | CI red since 2026-12-08: `biome` not a dependency of `web_sota` | `@biomejs/biome` 1.9.4 added as a dev dependency |

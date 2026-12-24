@@ -1,8 +1,11 @@
 # Changelog
 
-## 0.3.0 (2026-11-04, release candidate)
+## 0.3.0 (2026-12-24)
+
+First release with a Windows installer and a Claude Desktop bundle.
+
 - Release hardening: native operator port 11282 (registered as gazebo-mcp-native in WEBAPP_PORTS.md; was dev port 10991), backend `free_port` poll loop matches its 240s message, Tauri CSP + frontend gate follow the operator port
-- Version sync: pyproject/glama/manifest/backend/web/tauri/plugin/native crate all 0.3.0. Not released: no `v0.3.0` tag or GitHub release exists yet (state 2026-12-23)
+- Version sync: pyproject/glama/manifest/backend/web/tauri/plugin/native crate all 0.3.0.
 - Fixed (2026-12-23): the installed app no longer kills itself at start (`free_port` excluded its own process from the kill by image name) and no longer kills whatever process owns its port; a healthy backend on the port is attached to instead
 - Fixed (2026-12-23): `@biomejs/biome` is a dev dependency of `web_sota` (CI failed on `biome: command not found` since 2026-12-08); `platformdirs` declared as a dependency; lint and format clean again after PR #6
 - Changed (2026-12-23): `mcpb/pack.ps1` no longer accepts a bare clean exit of the packaged entry point; it runs the MCP handshake (`scripts/smoke_stdio.py`, new `just smoke-stdio`) against the unpacked bundle
@@ -18,6 +21,13 @@
 - Changed (2026-12-23): sims are stopped when the server exits cleanly, since no later server can stop them
 - Security (2026-12-23): any website could call the backend from the user's browser. Only the app's own origins are accepted now, others get 403 (opt in with `GAZEBO_MCP_ALLOWED_ORIGINS`)
 - Security (2026-12-23): world names and job ids could point outside `worlds/` and `jobs/` (`../../x`); they are rejected
+- Fixed (2026-12-24): closing the installed app left its backend running (only the PyInstaller bootloader was ended); the whole process tree is stopped now
+- Fixed (2026-12-24): the packaged backend carries the modules and package metadata FastMCP loads at run time
+- Fixed (2026-12-24): `server.py`, the bundle's declared entry point, did nothing when run directly; it starts the stdio server
+- Fixed (2026-12-24): the Dashboard kept "Loading..." when it opened before the backend was up; status is refreshed every 5 seconds
+- Fixed (2026-12-24): the Skills page was empty in the installed app (the path only existed in the repo); Settings shows the port in use
+- Fixed (2026-12-24): checking Gazebo no longer blocks every other request, so pages do not hang on "Loading..."
+- Added (2026-12-24): `GET /api/v1/request-log`, the requests the app's pages got through (used by the installer smoke test, now current with the fleet template)
 - User data files are saved under the user's data folder when installed (PR #6, Pavel Petrykin)
 - Deferred close-out (issues #1-#3) + full docs sync (see Unreleased sections below, now folded in)
 

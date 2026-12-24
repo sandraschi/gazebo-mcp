@@ -1,8 +1,5 @@
 # INSTALL - gazebo-mcp 0.3.0
 
-> **Status 2026-12-23:** no GitHub release exists yet. The installer and bundle named
-> below are not downloadable until v0.3.0 is published; until then use "From source".
-
 ## Which install do you want?
 
 | Path | You get | Pick when |
@@ -44,7 +41,10 @@ No Gazebo account, license, or payment. Full walkthrough:
 1. Download `gazebo-mcp-0.3.0.mcpb` from the release page.
 2. Claude Desktop → Settings → Extensions → Install from file.
    (This registers the 19 MCP tools; it does **not** install the dashboard -
-   run `.\start.ps1` from source for the web UI.)
+   use the installer for that.)
+3. The bundle runs with the `python` on your PATH (3.11 or newer) and does not
+   carry its packages. Install them once:
+   `python -m pip install "fastmcp>=3.4.4,<4" "httpx>=0.28" "platformdirs>=4" "prefab-ui>=0.14.0"`
 
 ## 3. From source (developers)
 

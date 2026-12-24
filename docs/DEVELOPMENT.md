@@ -6,8 +6,22 @@
 - `src/gazebo_mcp/__main__.py` — `python -m gazebo_mcp` stdio entry
 - `web_sota/backend/server.py` — FastAPI app (REST + `/mcp` mount with wired lifespan + `/api/shutdown`)
 - `web_sota/src/` — Vite React dashboard (same-origin `API_BASE`, Tauri gate in `lib/api.ts`)
-- `tests/` — pytest suite (22 tests; coverage gate `--cov-fail-under=40`)
+- `tests/` - pytest suite (100 tests, 5 of them need a real Gazebo; coverage gate `--cov-fail-under=30`)
 - `worlds/` + `jobs/` — runtime data (gitignored)
+
+## Run from source
+
+```powershell
+# 1. Clone and enter
+git clone https://github.com/sandraschi/gazebo-mcp
+cd gazebo-mcp
+
+# 2. Run the MCP server (stdio)
+uv run python -m gazebo_mcp
+
+# 3. Or launch the full web dashboard
+.\start.ps1
+```
 
 ## Commands
 
@@ -16,6 +30,8 @@
 - `just test` — pytest with coverage
 - `just e2e` — Playwright (web_sota)
 - `just mcpb-pack` — build the Claude Desktop bundle via `mcpb/pack.ps1` (wipe + fresh-copy `src/` → `mcpb/src/`)
+- `just build-native`: build the Windows installer (frontend, PyInstaller backend with HTTP and stdio checks, NSIS)
+- `just cua-nsis-test`: install that installer, click through the app, uninstall; needs the desktop while it runs
 - `just bootstrap` — `uv sync --group dev` + `pre-commit install`
 
 ## Conventions

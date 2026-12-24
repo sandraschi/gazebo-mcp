@@ -12,7 +12,9 @@ gazebo-mcp bridges Gazebo Garden/Harmonic with the MCP ecosystem. Load any SDF/U
 
 Built for the fleet simulation pipeline: gazebo-mcp provides a high-fidelity physics backend consumed by unitree-mcp, limx-robotics-mcp, and other robot-specific fleet MCPs for multi-robot scenarios, sensor simulation, and environment interaction.
 
-**New in 0.2.0:** Tool annotations (READ_ONLY/MUTATING/DESTRUCTIVE), Ctrl+Scroll zoom, Skills page, `/api/v1/diagnostics` endpoint, Tauri/NSIS scaffold with build script (`native/`), session context injection (`.cursorrules` + plugin), Biome JS/TS linting, Docker support, Gazebo Fuel browser with tag/category filtering and one-click download.
+**New in 0.3.0:** Windows installer and Claude Desktop bundle, spawning, service calls and demos that work on Gazebo 10, Fuel world downloads, failures reported as failures, and a backend that only its own pages may call. Details in the [changelog](CHANGELOG.md).
+
+**Since 0.2.0:** Tool annotations (READ_ONLY/MUTATING/DESTRUCTIVE), Ctrl+Scroll zoom, Skills page, `/api/v1/diagnostics` endpoint, Tauri/NSIS scaffold with build script (`native/`), session context injection (`.cursorrules` + plugin), Biome JS/TS linting, Docker support, Gazebo Fuel browser with tag/category filtering and one-click download.
 
 ## Table of Contents
 
@@ -26,17 +28,11 @@ Built for the fleet simulation pipeline: gazebo-mcp provides a high-fidelity phy
 
 ## Quick Start
 
-```powershell
-# 1. Clone and enter
-git clone https://github.com/sandraschi/gazebo-mcp
-cd gazebo-mcp
+**Windows app (default):** download `gazebo-mcp-0.3.0-setup.exe` from [Releases](https://github.com/sandraschi/gazebo-mcp/releases/latest) and run it. It installs the dashboard and its backend for your user account. The installer is unsigned, so Windows SmartScreen warns: click **More info > Run anyway**.
 
-# 2. Run the MCP server (stdio)
-uv run python -m gazebo_mcp
+**Claude Desktop only:** download `gazebo-mcp-0.3.0.mcpb` from the same page and install it under Settings > Extensions. It adds the 19 tools, not the dashboard, and needs Python with the packages listed in [INSTALL.md](INSTALL.md#2-mcpb-bundle-claude-desktop-only).
 
-# 3. Or launch the full web dashboard
-.\start.ps1
-```
+Both need Gazebo itself (on Windows inside WSL2); see [INSTALL.md](INSTALL.md). To run from source, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#run-from-source).
 
 ## Tools
 
@@ -133,6 +129,7 @@ Desktop:  Tauri Shell ──► FastAPI Backend (10991)
 |------|---------|
 | 10991 | FastAPI backend + MCP HTTP + REST API |
 | 10990 | Vite React frontend (dev) |
+| 11282 | Backend of the installed Windows app |
 
 ### Additional Files
 
