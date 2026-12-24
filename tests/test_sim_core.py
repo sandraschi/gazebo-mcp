@@ -186,8 +186,9 @@ class TestStartSim:
         """start_sim launches this; `log` is what the sim writes at startup."""
         state = SimpleNamespace(cmd=None, log="", proc=FakeProc())
 
-        def fake_popen(cmd, stdin, stdout, stderr):
+        def fake_popen(cmd, stdin, stdout, stderr, creationflags):
             state.cmd = cmd
+            assert creationflags == srv._NO_WINDOW
             stdout.write(state.log)
             gz.on("topic -l", stdout=state.topics)
             return state.proc
@@ -307,3 +308,21 @@ class TestAiHonesty:
 
     async def test_logs_of_unknown_job(self, gz):
         assert (await srv.analyze_sim_logs("deadbeef"))["success"] is False
+
+
+def test_gz_never_opens_a_terminal_window(monkeypatch):
+    """The packaged backend has no console, so Windows would open one per call."""
+    seen = []
+
+    def fake_run(cmd, **kwargs):
+        seen.append(kwargs.get("creationflags"))
+        return subprocess.CompletedProcess(cmd, 0, "/usr/bin/gz", "")
+
+    monkeypatch.setattr(srv, "_NO_WINDOW", 0x08000000)
+    monkeypatch.setattr(srv.shutil, "which", lambda n: n if n == "wsl" else None)
+    monkeypatch.setattr(srv.subprocess, "run", fake_run)
+    srv._detect_gz_version()
+    srv._run_gz(["topic", "-l"], 5)
+    srv.topic_list()
+    assert len(seen) == 6, "three wsl lookups and three gz calls"
+    assert set(seen) == {0x08000000}

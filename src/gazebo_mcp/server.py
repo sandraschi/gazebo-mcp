@@ -26,6 +26,9 @@ from gazebo_mcp.gz_cli import (
 
 mcp = FastMCP("gazebo-mcp")
 
+# The packaged backend has no console: without this every gz call opens a terminal window.
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
 _READ_ONLY = {
     "readOnlyHint": True,
     "destructiveHint": False,
@@ -142,6 +145,7 @@ def _find_gz() -> list[str] | None:
                 capture_output=True,
                 text=True,
                 timeout=20,
+                creationflags=_NO_WINDOW,
             )
             if r.returncode == 0 and r.stdout.strip():
                 GZ_MODE = "wsl"
@@ -165,6 +169,7 @@ def _run_gz(args: list[str], timeout: float) -> subprocess.CompletedProcess:
         capture_output=True,
         text=True,
         timeout=timeout,
+        creationflags=_NO_WINDOW,
     )
 
 
@@ -200,6 +205,7 @@ def _detect_gz_version() -> str | None:
             capture_output=True,
             text=True,
             timeout=20,
+            creationflags=_NO_WINDOW,
         )
         return result.stdout.strip() or result.stderr.strip() or "unknown"
     except Exception:
@@ -441,7 +447,11 @@ def start_sim(
     try:
         with open(log_path, "w", encoding="utf-8") as log_fh:
             proc = subprocess.Popen(
-                cmd, stdin=subprocess.DEVNULL, stdout=log_fh, stderr=subprocess.STDOUT
+                cmd,
+                stdin=subprocess.DEVNULL,
+                stdout=log_fh,
+                stderr=subprocess.STDOUT,
+                creationflags=_NO_WINDOW,
             )
     except FileNotFoundError:
         return {"success": False, "error": f"Gazebo binary not found: {gz}"}
@@ -639,6 +649,7 @@ def topic_list() -> dict:
             capture_output=True,
             text=True,
             timeout=15,
+            creationflags=_NO_WINDOW,
         )
     except subprocess.TimeoutExpired:
         return {"success": False, "error": "Topic list timed out"}

@@ -18,6 +18,16 @@ const BACKEND_PORT: u16 = 11282;
 const BACKEND_TAG: &str = "gazebo-mcp-backend-x86_64-pc-windows-msvc.exe";
 const ENV_PORT: &str = "GAZEBO_MCP_PORT";
 const ENV_HOST: &str = "GAZEBO_MCP_HOST";
+
+/// This app has no console: without the flag each helper opens a terminal window.
+#[cfg(windows)]
+fn hidden_command(program: &str) -> Command {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut command = Command::new(program);
+    command.creation_flags(CREATE_NO_WINDOW);
+    command
+}
 const ENV_TAURI: &str = "GAZEBO_MCP_TAURI";
 const HEALTH_PATH: &str = "/health";
 
@@ -138,7 +148,7 @@ fn free_port(port: u16) -> bool {
              | Where-Object {{ $_.Id -ne {self_pid} }} | Stop-Process -Force -ErrorAction SilentlyContinue; \
              taskkill /F /IM gazebo-mcp-backend.exe /T 2>$null"
         );
-        let _ = Command::new("powershell.exe")
+        let _ = hidden_command("powershell.exe")
             .args(["-NoProfile", "-Command", &img_kill])
             .stdout(Stdio::null()).stderr(Stdio::null())
             .status();
@@ -147,7 +157,7 @@ fn free_port(port: u16) -> bool {
             "if (Get-NetTCPConnection -LocalPort {port} -ErrorAction SilentlyContinue) {{ 1 }} else {{ 0 }}"
         );
         for i in 0..240 {
-            let output = Command::new("powershell.exe")
+            let output = hidden_command("powershell.exe")
                 .args(["-NoProfile", "-Command", &poll_script])
                 .stdout(Stdio::piped()).stderr(Stdio::null())
                 .output();
@@ -157,7 +167,7 @@ fn free_port(port: u16) -> bool {
             if occupied == 0 { return true; }
 
             if i == 5 {
-                let _ = Command::new("powershell.exe")
+                let _ = hidden_command("powershell.exe")
                     .args(["-NoProfile", "-Command", &img_kill])
                     .status();
             }
@@ -167,7 +177,7 @@ fn free_port(port: u16) -> bool {
                      '-NoProfile -Command \"Stop-Process -Name gazebo-mcp-backend -Force -ErrorAction SilentlyContinue; \
                      taskkill /F /IM gazebo-mcp-backend.exe /T 2>$null\"'"
                 );
-                let _ = Command::new("powershell.exe")
+                let _ = hidden_command("powershell.exe")
                     .args(["-NoProfile", "-Command", &elevated])
                     .status();
             }
@@ -185,11 +195,8 @@ pub fn stop_managed_child(state: &BackendProcess) {
     if let Some(mut child) = state.0.lock().unwrap().take() {
         #[cfg(windows)]
         {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            let _ = Command::new("taskkill.exe")
+            let _ = hidden_command("taskkill.exe")
                 .args(["/F", "/T", "/PID", &child.id().to_string()])
-                .creation_flags(CREATE_NO_WINDOW)
                 .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
                 .status();
         }

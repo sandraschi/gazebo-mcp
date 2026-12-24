@@ -22,6 +22,10 @@ file if missing, document every build failure + fix).
   - `mcpb/pack.ps1`: PS 5.1 returned an empty exit code (handle never read) and the launch check imported the dev
     install instead of the bundle; `server.py` did nothing when run directly.
   - The build smoke used fixed port 11999 and left its server running; now a free port, whole tree ended, plus a stdio handshake.
+- The next build was blocked by the release gate: its smoke test failed page navigation three times because the app
+  opened a terminal window for every `wsl gz` call and lost the focus. A backend built with `console=False` needs
+  `CREATE_NO_WINDOW` on every child process; the desktop shell needs it for its `powershell.exe` helpers too.
+  Three Gazebo checks opened 12 windows before the fix and none after.
 - Checked by hand on the trial installer: slalom demo in Gazebo 10.1.0 (rover and 5 cones spawned); backend listens on
   127.0.0.1 only; after closing the window no backend and no `gz` process is left; uninstall removes the folder.
 - The `.mcpb` was also started from a clean Python 3.12 with only the packages INSTALL.md lists: 19 tools, `sim_status` answers.

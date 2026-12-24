@@ -13,7 +13,7 @@
 | `ruff format --check` | ✅ clean |
 | `pyright src/` | ✅ 0 errors (CI + `just lint` gate) |
 | `ty check src/` | ✅ clean (local checker) |
-| `uv run pytest tests/ -q` | ✅ 100 pass, 5 of them against a real Gazebo (skipped in CI); coverage 62% without those |
+| `uv run pytest tests/ -q` | ✅ 101 pass, 5 of them against a real Gazebo (skipped in CI); coverage 62% without those |
 | `bun x tsc --noEmit` (web_sota) | ✅ 0 errors |
 | `bun run biome:ci` (web_sota) | ✅ 0 errors (config fixed to 1.9.4 schema; CI + pre-commit gate) |
 | `bun run build` (Vite) | ✅ built (CSS 25 KB, Tailwind gate passed) |

@@ -6,7 +6,7 @@
 - `src/gazebo_mcp/__main__.py` — `python -m gazebo_mcp` stdio entry
 - `web_sota/backend/server.py` — FastAPI app (REST + `/mcp` mount with wired lifespan + `/api/shutdown`)
 - `web_sota/src/` — Vite React dashboard (same-origin `API_BASE`, Tauri gate in `lib/api.ts`)
-- `tests/` - pytest suite (100 tests, 5 of them need a real Gazebo; coverage gate `--cov-fail-under=30`)
+- `tests/` - pytest suite (101 tests, 5 of them need a real Gazebo; coverage gate `--cov-fail-under=30`)
 - `worlds/` + `jobs/` — runtime data (gitignored)
 
 ## Run from source

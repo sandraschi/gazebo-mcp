@@ -27,6 +27,7 @@ First release with a Windows installer and a Claude Desktop bundle.
 - Fixed (2026-12-24): the Dashboard kept "Loading..." when it opened before the backend was up; status is refreshed every 5 seconds
 - Fixed (2026-12-24): the Skills page was empty in the installed app (the path only existed in the repo); Settings shows the port in use
 - Fixed (2026-12-24): checking Gazebo no longer blocks every other request, so pages do not hang on "Loading..."
+- Fixed (2026-12-24): the installed app opened a terminal window for every Gazebo command and took the focus with it
 - Added (2026-12-24): `GET /api/v1/request-log`, the requests the app's pages got through (used by the installer smoke test, now current with the fleet template)
 - User data files are saved under the user's data folder when installed (PR #6, Pavel Petrykin)
 - Deferred close-out (issues #1-#3) + full docs sync (see Unreleased sections below, now folded in)
