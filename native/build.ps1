@@ -79,7 +79,9 @@ if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed with exit code $LASTEXITCOD
 # Smoke-test the frozen binary
 $frozenExe = "$Root\dist\${RepoName}-backend.exe"
 Write-Host "  Smoke-testing frozen binary..." -ForegroundColor Yellow
-$testPort = 11999
+# A free port each time: another backend on a fixed port would answer for us.
+$listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+$listener.Start(); $testPort = $listener.LocalEndpoint.Port; $listener.Stop()
 $oldPort = $env:GAZEBO_MCP_PORT; $oldHost = $env:GAZEBO_MCP_HOST
 $env:GAZEBO_MCP_PORT = "$testPort"; $env:GAZEBO_MCP_HOST = "127.0.0.1"
 # Both streams redirected, as the Tauri shell pipes them. "Still alive after 5 s"
@@ -94,18 +96,28 @@ for ($try = 0; $try -lt 60 -and -not $testProc.HasExited; $try++) {
         if ($resp.StatusCode -eq 200) { $healthy = $true; break }
     } catch { Start-Sleep -Seconds 1 }
 }
-$toolCount = 0
+$toolCount = 0; $skillCount = 0
 if ($healthy) {
     try { $toolCount = @((Invoke-RestMethod "http://127.0.0.1:$testPort/api/tools" -TimeoutSec 10).tools).Count } catch { $toolCount = 0 }
+    try { $skillCount = @((Invoke-RestMethod "http://127.0.0.1:$testPort/api/skills" -TimeoutSec 10).skills).Count } catch { $skillCount = 0 }
 }
-if (-not $testProc.HasExited) { $testProc.Kill() }
+# Whole tree: Kill() ends only the onefile bootloader and leaves the server running.
+& { $ErrorActionPreference = 'Continue'; taskkill.exe /F /T /PID $testProc.Id *> $null }
 $testProc.Dispose()
-if (-not $healthy -or $toolCount -lt 1) {
+if (-not $healthy -or $toolCount -lt 1 -or $skillCount -lt 1) {
     $crash = Get-Content "$Root\dist\pyi-crash.log" -Raw -ErrorAction SilentlyContinue
-    throw "Frozen binary failed the smoke test (health=$healthy, tools=$toolCount):`n$crash"
+    throw "Frozen binary failed the smoke test (health=$healthy, tools=$toolCount, skills=$skillCount):`n$crash"
 }
 Remove-Item "$Root\dist\pyi-crash.log", "$Root\dist\pyi-out.log" -Force -ErrorAction SilentlyContinue
-Write-Host "  Frozen binary smoke test PASSED (/health 200, $toolCount tools)" -ForegroundColor Green
+Write-Host "  Frozen binary smoke test PASSED (/health 200, $toolCount tools, $skillCount skill)" -ForegroundColor Green
+
+# Same exe over stdio: MCP handshake, nothing but JSON-RPC on stdout
+$env:GAZEBO_MCP_EXE = $frozenExe
+$stdioOut = & { $ErrorActionPreference = 'Continue'; & "$Root\.venv\Scripts\python.exe" "$Root\scripts\smoke_stdio.py" 2>&1 } | Out-String
+$stdioExit = $LASTEXITCODE
+Remove-Item Env:\GAZEBO_MCP_EXE
+if ($stdioExit -ne 0) { throw "Frozen binary failed the stdio handshake:`n$stdioOut" }
+Write-Host "  $($stdioOut.Trim())" -ForegroundColor Green
 
 Pop-Location
 

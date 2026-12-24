@@ -179,8 +179,20 @@ fn free_port(port: u16) -> bool {
     { true }
 }
 
-fn stop_managed_child(state: &BackendProcess) {
+/// A PyInstaller onefile backend is two processes: child.kill() ends only the
+/// bootloader and leaves the server running, so end the whole tree.
+pub fn stop_managed_child(state: &BackendProcess) {
     if let Some(mut child) = state.0.lock().unwrap().take() {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            let _ = Command::new("taskkill.exe")
+                .args(["/F", "/T", "/PID", &child.id().to_string()])
+                .creation_flags(CREATE_NO_WINDOW)
+                .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+                .status();
+        }
         let _ = child.kill();
         let _ = child.wait();
     }
