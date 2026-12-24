@@ -6,9 +6,9 @@
     "backend_port": 11282,
     "health_path": "/api/health",
     "diagnostics_path": "/api/v1/diagnostics",
-    "feature_smoke_path": "/api/v1/system/info",
+    "feature_smoke_path": "/api/tools",
     "window_title_re": "Gazebo MCP",
     "nsis_glob": "native/target/release/bundle/nsis/Gazebo MCP_*_x64-setup.exe",
-    "bridge_ok_text": "REST bridge reachable",
+    "bridge_ok_text": "Online",
     "uninstall_registry_filter": "*Gazebo MCP*"
 }

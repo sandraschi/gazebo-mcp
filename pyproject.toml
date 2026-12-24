@@ -19,6 +19,10 @@ dev = [
     "ty>=0.0.50",
     "pyright>=1.1",
     "pyinstaller>=6.22.3",
+    # Installer smoke test (scripts/cua-smoke.py) drives a real Windows desktop.
+    "pywinauto>=0.6.9; sys_platform == 'win32'",
+    "pillow>=11; sys_platform == 'win32'",
+    "pytesseract>=0.3.13; sys_platform == 'win32'",
 ]
 
 [build-system]
@@ -43,6 +47,7 @@ ignore = ["E501"]
 [tool.ruff.lint.per-file-ignores]
 "run_server.py" = ["T20"]
 "scripts/**/*.py" = ["T20"]
+"scripts/cua-smoke.py" = ["T20", "N806", "N818"]  # verbatim fleet template
 "tests/**/*.py" = ["T20"]
 
 [tool.ruff.format]
