@@ -15,10 +15,12 @@ foreach ($dir in $frontendDirs) {
     if (Test-Path "$frontend\package.json") {
         Write-Host "-> [1/4] Building frontend ($dir)..." -ForegroundColor Yellow
         Push-Location $frontend
-        npm install --silent 2>$null
+        # Block form: under PS 5.1 with 'Stop', redirected native stderr ends the script (BUG-107).
+        & { $ErrorActionPreference = 'Continue'; npm install --silent *> $null }
+        if ($LASTEXITCODE -ne 0) { throw "npm install failed with exit code $LASTEXITCODE" }
 
         Write-Host "  tsc --noEmit..." -ForegroundColor Gray
-        $tscOut = npx tsc --noEmit 2>&1
+        $tscOut = & { $ErrorActionPreference = 'Continue'; npx tsc --noEmit 2>&1 } | Out-String
         $tscExit = $LASTEXITCODE
         if ($tscExit -ne 0) {
             Write-Host "  TypeScript compilation FAILED - fix errors before building NSIS" -ForegroundColor Red
@@ -80,16 +82,30 @@ Write-Host "  Smoke-testing frozen binary..." -ForegroundColor Yellow
 $testPort = 11999
 $oldPort = $env:GAZEBO_MCP_PORT; $oldHost = $env:GAZEBO_MCP_HOST
 $env:GAZEBO_MCP_PORT = "$testPort"; $env:GAZEBO_MCP_HOST = "127.0.0.1"
-$testProc = Start-Process -FilePath $frozenExe -NoNewWindow -PassThru -RedirectStandardError "$Root\dist\pyi-crash.log"
-Start-Sleep -Seconds 5
+# Both streams redirected, as the Tauri shell pipes them. "Still alive after 5 s"
+# proves nothing: the gate is a real /health 200 and a non-empty /api/tools.
+$testProc = Start-Process -FilePath $frozenExe -WindowStyle Hidden -PassThru `
+    -RedirectStandardOutput "$Root\dist\pyi-out.log" -RedirectStandardError "$Root\dist\pyi-crash.log"
 $env:GAZEBO_MCP_PORT = $oldPort; $env:GAZEBO_MCP_HOST = $oldHost
-if ($testProc.HasExited) {
-    $crash = Get-Content "$Root\dist\pyi-crash.log" -Raw
-    throw "Frozen binary crashed on launch (exit $($testProc.ExitCode)):`n$crash"
+$healthy = $false
+for ($try = 0; $try -lt 60 -and -not $testProc.HasExited; $try++) {
+    try {
+        $resp = Invoke-WebRequest "http://127.0.0.1:$testPort/health" -UseBasicParsing -TimeoutSec 3
+        if ($resp.StatusCode -eq 200) { $healthy = $true; break }
+    } catch { Start-Sleep -Seconds 1 }
 }
-$testProc.Kill(); $testProc.Dispose()
-Remove-Item "$Root\dist\pyi-crash.log" -Force -ErrorAction SilentlyContinue
-Write-Host "  Frozen binary smoke test PASSED" -ForegroundColor Green
+$toolCount = 0
+if ($healthy) {
+    try { $toolCount = @((Invoke-RestMethod "http://127.0.0.1:$testPort/api/tools" -TimeoutSec 10).tools).Count } catch { $toolCount = 0 }
+}
+if (-not $testProc.HasExited) { $testProc.Kill() }
+$testProc.Dispose()
+if (-not $healthy -or $toolCount -lt 1) {
+    $crash = Get-Content "$Root\dist\pyi-crash.log" -Raw -ErrorAction SilentlyContinue
+    throw "Frozen binary failed the smoke test (health=$healthy, tools=$toolCount):`n$crash"
+}
+Remove-Item "$Root\dist\pyi-crash.log", "$Root\dist\pyi-out.log" -Force -ErrorAction SilentlyContinue
+Write-Host "  Frozen binary smoke test PASSED (/health 200, $toolCount tools)" -ForegroundColor Green
 
 Pop-Location
 
