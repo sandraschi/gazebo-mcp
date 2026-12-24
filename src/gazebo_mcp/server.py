@@ -1221,3 +1221,7 @@ def gazebo_shutdown(confirmed: bool = False) -> dict:
 
 def main():
     mcp.run()
+
+
+if __name__ == "__main__":
+    main()

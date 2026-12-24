@@ -238,16 +238,21 @@ if (-not (Test-Path $VenvPython)) { throw "No venv python at $VenvPython -- run 
 
 $proc = $null
 $prevMcpPort = $env:MCP_PORT
+$prevPyPath = $env:PYTHONPATH
 try {
     # Use an arbitrary high port so this never collides with a real dev
     # server the same machine might already have running.
     $env:MCP_PORT = '39812'
+    # As the manifest does: import the bundle's own package, not the dev install.
+    $env:PYTHONPATH = Join-Path $LaunchDir 'src'
     $outLog = Join-Path $LaunchDir 'launch.out.log'
     $errLog = Join-Path $LaunchDir 'launch.err.log'
     $proc = Start-Process -FilePath $VenvPython `
         -ArgumentList @($launchEntry) `
         -WorkingDirectory $LaunchDir -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+    # PS 5.1 leaves ExitCode empty unless the handle was read while the process ran.
+    $null = $proc.Handle
     Start-Sleep -Seconds 4
     if ($proc.HasExited) {
         # A stdio-transport server with closed stdin shuts down cleanly
@@ -289,6 +294,7 @@ try {
 } finally {
     if ($proc -and -not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
     if ($null -eq $prevMcpPort) { Remove-Item Env:\MCP_PORT -ErrorAction SilentlyContinue } else { $env:MCP_PORT = $prevMcpPort }
+    $env:PYTHONPATH = $prevPyPath
     Remove-Item -Recurse -Force $LaunchDir -ErrorAction SilentlyContinue
 }
 

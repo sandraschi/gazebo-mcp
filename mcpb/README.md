@@ -4,7 +4,7 @@
 
 **Ports:** Backend 10991 / Frontend 10990
 
-**Version:** 0.2.0-alpha
+**Version:** 0.3.0
 
 ---
 
