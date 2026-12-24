@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { API_BASE } from "../lib/api";
+import { API_BASE, isTauri } from "../lib/api";
 import { useLlmStore } from "../store/llm";
 
 interface EnvSettings {
@@ -144,7 +144,8 @@ export default function Settings() {
 								{env.worlds_in_depot} worlds · {env.active_jobs} active
 							</div>
 							<div className="text-xs text-slate-500 mt-1 font-mono">
-								:{env.backend_port} / :{env.frontend_port}
+								:{env.backend_port}
+								{isTauri() ? "" : ` / :${env.frontend_port}`}
 							</div>
 						</div>
 						<div className="bg-slate-900/60 rounded-lg p-3 border border-slate-700 col-span-2">

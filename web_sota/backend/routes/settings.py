@@ -6,6 +6,7 @@ so the Settings page stops guessing. POST updates the session-only
 override by mutating gazebo_mcp.server globals + mkdir.
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -32,7 +33,7 @@ def _snapshot() -> dict:
         "worlds_in_depot": status.get("worlds_in_depot"),
         "active_jobs": status.get("active_jobs"),
         "platform_windows": sys.platform == "win32",
-        "backend_port": 10991,
+        "backend_port": int(os.environ.get("GAZEBO_MCP_PORT") or 10991),
         "frontend_port": 10990,
     }
 

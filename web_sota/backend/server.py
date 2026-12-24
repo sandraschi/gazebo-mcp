@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+import gazebo_mcp
 from gazebo_mcp.server import (
     _stop_all_sims,
     delete_world,
@@ -27,6 +28,7 @@ from gazebo_mcp.server import (
     stop_sim,
 )
 from web_sota.backend.log_buffer import activity_log
+from web_sota.backend.request_log import LOG_PATH, RequestLog, RequestLogMiddleware
 from web_sota.backend.routes.ai import router as ai_router
 from web_sota.backend.routes.demos import router as demos_router
 from web_sota.backend.routes.fuel import router as fuel_router
@@ -54,6 +56,9 @@ app = FastAPI(title="gazebo-mcp", lifespan=lifespan)
 
 mcp_app = mcp.http_app(path="/")
 
+# Added before OriginGuard, so it runs inside it and sees accepted requests only.
+request_log = RequestLog()
+app.add_middleware(RequestLogMiddleware, log=request_log)
 app.add_middleware(OriginGuard)
 app.add_middleware(
     CORSMiddleware,
@@ -70,7 +75,7 @@ app.include_router(mesh_router)
 app.include_router(settings_router)
 app.include_router(demos_router)
 
-_SKILLS_DIR = Path(__file__).resolve().parents[2] / "src" / "gazebo_mcp" / "skills"
+_SKILLS_DIR = Path(gazebo_mcp.__file__).parent / "skills"  # repo and packaged app alike
 
 
 @app.get("/api/skills")
@@ -94,7 +99,7 @@ async def get_skill(skill_name: str):
 
 @app.get("/health")
 @app.get("/api/health")
-async def health():
+def health():  # not async: sim_status runs gz and would block every other request
     status = sim_status()
     return {
         "status": "ok" if status.get("gz_available") else "degraded",
@@ -107,7 +112,7 @@ async def health():
 
 
 @app.get("/api/v1/diagnostics")
-async def diagnostics():
+def diagnostics():
     status = sim_status()
     return {
         "status": "ok" if status.get("gz_available") else "degraded",
@@ -141,8 +146,13 @@ async def diagnostics():
     }
 
 
+@app.get(LOG_PATH)
+async def recent_requests():
+    return request_log.snapshot()
+
+
 @app.get("/api/status")
-async def status():
+def status():
     return sim_status()
 
 

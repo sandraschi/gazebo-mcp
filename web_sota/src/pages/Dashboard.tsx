@@ -79,6 +79,7 @@ export default function Dashboard() {
 		fetchJobs();
 		fetchMesh();
 		const iv = setInterval(() => {
+			fetchStatus();
 			fetchJobs();
 			fetchMesh();
 		}, 5000);
