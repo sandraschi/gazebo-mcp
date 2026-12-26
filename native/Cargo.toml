@@ -1,6 +1,6 @@
 [package]
 name = "gazebo-mcp-native"
-version = "0.1.0"
+version = "0.3.0"
 description = "Tauri desktop shell for gazebo-mcp operator UI"
 edition = "2021"
 

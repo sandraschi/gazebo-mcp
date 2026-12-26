@@ -1,19 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
+import { API_BASE } from "../lib/api";
 
 interface WorldEntry {
 	uri: string;
 	path: string;
 }
 
-interface FuelModel {
+interface FuelWorld {
 	name: string;
-	owner: string;
-	model: string;
+	depot_name: string;
 	tags: string[];
 	description: string;
 	downloads: number;
 	license: string;
-	download_url: string;
 }
 
 export default function Models() {
@@ -24,7 +23,7 @@ export default function Models() {
 	const [message, setMessage] = useState("");
 	const [tab, setTab] = useState<"local" | "fuel">("local");
 
-	const [fuel, setFuel] = useState<FuelModel[]>([]);
+	const [fuel, setFuel] = useState<FuelWorld[]>([]);
 	const [fuelSearch, setFuelSearch] = useState("");
 	const [fuelTag, setFuelTag] = useState("");
 	const [fuelTags, setFuelTags] = useState<string[]>([]);
@@ -33,7 +32,7 @@ export default function Models() {
 
 	const fetchWorlds = useCallback(async () => {
 		try {
-			const r = await fetch("/api/worlds");
+			const r = await fetch(`${API_BASE}/api/worlds`);
 			if (r.ok) {
 				const d = await r.json();
 				if (d.worlds) setWorlds(d.worlds);
@@ -51,16 +50,19 @@ export default function Models() {
 			const params = new URLSearchParams();
 			if (fuelSearch) params.set("search", fuelSearch);
 			if (fuelTag) params.set("tag", fuelTag);
-			const r = await fetch(`/api/fuel?${params}`);
-			if (r.ok) setFuel((await r.json()).models || []);
-		} catch {}
+			const r = await fetch(`${API_BASE}/api/fuel?${params}`);
+			if (!r.ok) throw new Error(`HTTP ${r.status}`);
+			setFuel((await r.json()).worlds || []);
+		} catch (e) {
+			setMessage(`Error: could not list Gazebo Fuel (${String(e)})`);
+		}
 		setFuelLoading(false);
 	}, [fuelSearch, fuelTag]);
 
 	useEffect(() => {
 		if (tab === "fuel") {
 			fetchFuel();
-			fetch("/api/fuel/tags")
+			fetch(`${API_BASE}/api/fuel/tags`)
 				.then(async (r) => {
 					if (r.ok) {
 						const d = await r.json();
@@ -76,7 +78,7 @@ export default function Models() {
 		setLoading(true);
 		setMessage("");
 		try {
-			const r = await fetch("/api/worlds/load", {
+			const r = await fetch(`${API_BASE}/api/worlds/load`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ name, uri }),
@@ -96,18 +98,18 @@ export default function Models() {
 		setLoading(false);
 	};
 
-	const handleFuelDownload = async (modelName: string) => {
-		setDownloading(modelName);
-		setMessage(`Downloading ${modelName}...`);
+	const handleFuelDownload = async (worldName: string) => {
+		setDownloading(worldName);
+		setMessage(`Downloading ${worldName}...`);
 		try {
-			const r = await fetch("/api/fuel/load", {
+			const r = await fetch(`${API_BASE}/api/fuel/load`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ name: modelName }),
+				body: JSON.stringify({ name: worldName }),
 			});
 			const d = await r.json();
 			if (d.success) {
-				setMessage(`Loaded "${modelName}".`);
+				setMessage(`Loaded "${worldName}".`);
 				fetchWorlds();
 			} else {
 				setMessage(`Error: ${d.error}`);
@@ -211,7 +213,7 @@ export default function Models() {
 					<div className="flex gap-3 mb-4">
 						<input
 							className="flex-1 bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-cyan-500"
-							placeholder="Search models by name or description..."
+							placeholder="Search worlds by name or description..."
 							value={fuelSearch}
 							onChange={(e) => setFuelSearch(e.target.value)}
 							onKeyDown={(e) => e.key === "Enter" && fetchFuel()}
@@ -234,10 +236,10 @@ export default function Models() {
 					</div>
 
 					{fuelLoading && <div className="text-sm text-slate-400 animate-pulse">Loading...</div>}
-					{!fuelLoading && fuel.length === 0 && <div className="text-sm text-slate-500">No models found.</div>}
+					{!fuelLoading && fuel.length === 0 && <div className="text-sm text-slate-500">No worlds found.</div>}
 					<div className="grid grid-cols-2 md:grid-cols-3 gap-3 max-h-[600px] overflow-y-auto">
 						{fuel.map((m) => {
-							const inDepot = depotNames.has(m.name.replace("/", "_"));
+							const inDepot = depotNames.has(m.depot_name);
 							return (
 								<div
 									key={m.name}

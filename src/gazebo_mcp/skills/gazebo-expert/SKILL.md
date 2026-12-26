@@ -34,16 +34,21 @@ calls with the user first.
 ### Lifecycle (MUTATING, one DESTRUCTIVE)
 
 - `load_world(uri, name)` — local path or http(s) URL into `worlds/<name>.sdf`.
-- `start_sim(world_name, headless=True, extra_args="")` — spawns `gz sim` as an
-  isolated subprocess logging to `jobs/<id>/runner.log` (never a pipe);
-  returns `job_id`. `headless=False` needs WSLg on Windows.
+- `start_sim(world_name, headless=True, extra_args="", paused=False)` - spawns
+  `gz sim` as an isolated subprocess logging to `jobs/<id>/runner.log` (never a
+  pipe) and waits until its world is up. Returns `job_id` and `gz_world`, the
+  world's name inside Gazebo, which often differs from the depot name. Fails if
+  the world does not load or already runs. `headless=False` needs WSLg on Windows.
 - `stop_sim(job_id)` — terminate (graceful, `kill` fallback) + `stop.signal`.
-- `spawn_model(uri, name, world="default")` — `gz service .../create` with an
-  EntityFactory request; downloads remote SDF/URDF once into the depot.
+  Only jobs of this server process; a clean server exit stops them all.
+- `spawn_model(uri, name, world="default")` - pass `gz_world` from `start_sim`
+  as `world`. Remote SDF/URDF is downloaded into the depot. The world must load
+  the UserCommands system.
 - `service_call(service, req_type, rep_type, request, timeout=1000)` — escape
   hatch for every other Gazebo service (delete, pause, custom).
 - `apply_control(job_id, topic, command)` — publish a `gz.msgs.Twist` payload;
-  persisted to `jobs/<id>/control.json`.
+  fails if nothing listens on the topic (check `topic_list`); persisted to
+  `jobs/<id>/control.json`.
 - `rename_world(old_name, new_name)` — registry key + SDF rename (sanitized).
 - `delete_world(name)` — DESTRUCTIVE. Refuses while a live job uses the world.
 - `gazebo_shutdown(confirmed=True)` — DESTRUCTIVE. Stops all tracked sims,
@@ -54,8 +59,8 @@ calls with the user first.
 All five try host `ctx.sample()` and fall back to Ollama
 (`GAZEBO_MCP_OLLAMA_MODEL`, default `llama3.2:3b` at `127.0.0.1:11434`).
 
-- `agentic_sim_workflow(goal, ctx?)` — plans + narrates a multi-step tool
-  sequence for a free-text goal.
+- `agentic_sim_workflow(goal, ctx?)` - plans a multi-step tool sequence for a
+  free-text goal. Runs nothing (`executed: false`): make the calls yourself.
 - `natural_language_control(prompt, job_id, ctx?)` — NL → `{topic, command}`,
   publishes it, records `source: sampling|ollama` in `control.json`.
 - `analyze_sim_state(job_id, ctx?)`, `analyze_sim_logs(job_id, ctx?)` — see above.

@@ -1,4 +1,5 @@
 import asyncio
+import atexit
 import json
 import os
 import re
@@ -7,12 +8,26 @@ import subprocess
 import time
 import uuid
 from pathlib import Path
-from platformdirs import user_data_dir
 
 import httpx
 from fastmcp import Context, FastMCP
+from platformdirs import user_data_dir
+
+from gazebo_mcp.gz_cli import (
+    fuel_model_url,
+    is_safe_name,
+    log_errors,
+    message_body,
+    sdf_world_name,
+    service_error,
+    text_format_string,
+    timed_out,
+)
 
 mcp = FastMCP("gazebo-mcp")
+
+# The packaged backend has no console: without this every gz call opens a terminal window.
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 _READ_ONLY = {
     "readOnlyHint": True,
@@ -34,6 +49,7 @@ _DESTRUCTIVE = {
 }
 _OLLAMA_MODEL = os.environ.get("GAZEBO_MCP_OLLAMA_MODEL", "llama3.2:3b")
 
+
 # Returns the directory that should hold worlds/ and jobs/.
 # Running from the repo keeps the data inside the repository;
 # When installed fall back to the per-user application data dir.
@@ -50,6 +66,7 @@ def _data_root() -> Path:
         return repo_location
     return Path(user_data_dir("gazebo-mcp", appauthor=False)).resolve()
 
+
 DATA_ROOT = _data_root()
 WORLD_DIR = DATA_ROOT / "worlds"
 JOBS_DIR = DATA_ROOT / "jobs"
@@ -60,6 +77,28 @@ JOBS_DIR.mkdir(parents=True, exist_ok=True)
 DEPOT_FILE.parent.mkdir(parents=True, exist_ok=True)
 
 _jobs: dict = {}
+
+# Seconds start_sim waits for the world to come up.
+START_TIMEOUT = 20.0
+
+_BAD_NAME = {
+    "success": False,
+    "error": "Invalid name: use a plain file name without path separators or any of "
+    '< > : " | ? *, not starting with a dot.',
+}
+
+
+def _find_job_dir(job_id: str) -> Path | None:
+    """The job's directory, or None if there is no such job."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", job_id):
+        return None
+    job_dir = JOBS_DIR / job_id
+    return job_dir if job_dir.is_dir() else None
+
+
+def _is_running(job: dict) -> bool:
+    proc = job.get("process")
+    return proc is not None and proc.poll() is None
 
 
 def _load_depot() -> dict:
@@ -102,9 +141,11 @@ def _find_gz() -> list[str] | None:
         try:
             r = subprocess.run(
                 ["wsl", "-e", "bash", "-lc", "command -v gz"],
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 timeout=20,
+                creationflags=_NO_WINDOW,
             )
             if r.returncode == 0 and r.stdout.strip():
                 GZ_MODE = "wsl"
@@ -120,13 +161,51 @@ def _gz_path(p) -> str:
     return _to_wsl_path(p) if GZ_MODE == "wsl" else str(p)
 
 
+def _run_gz(args: list[str], timeout: float) -> subprocess.CompletedProcess:
+    """Run one gz command to completion."""
+    return subprocess.run(
+        [*(_find_gz() or ["gz"]), *args],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        creationflags=_NO_WINDOW,
+    )
+
+
+def _request(
+    service: str, req_type: str, rep_type: str, request: str, timeout_ms: int
+) -> subprocess.CompletedProcess:
+    args = ["service", "-s", service, "--reqtype", req_type, "--reptype", rep_type]
+    args += ["--timeout", str(timeout_ms), "--req", message_body(request)]
+    return _run_gz(args, timeout_ms / 1000 + 15)
+
+
+def _publish_twist(topic: str, command: str) -> str | None:
+    """Publish a gz.msgs.Twist; returns the reason if it reached nobody."""
+    info = _run_gz(["topic", "-i", "-t", topic], 15)
+    if "No subscribers" in info.stdout + info.stderr:
+        return f"Nothing in the simulation listens on topic '{topic}'. See topic_list."
+    result = _run_gz(
+        ["topic", "-t", topic, "-m", "gz.msgs.Twist", "-p", message_body(command)], 15
+    )
+    if result.returncode != 0 or result.stderr.strip():
+        return result.stderr.strip() or f"gz topic exited with {result.returncode}"
+    return None
+
+
 def _detect_gz_version() -> str | None:
     gz = _find_gz()
     if not gz:
         return None
     try:
         result = subprocess.run(
-            [*gz, "sim", "--version"], capture_output=True, text=True, timeout=20
+            [*gz, "sim", "--version"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=20,
+            creationflags=_NO_WINDOW,
         )
         return result.stdout.strip() or result.stderr.strip() or "unknown"
     except Exception:
@@ -156,11 +235,7 @@ def sim_status() -> dict:
         "gz_version": _detect_gz_version(),
         "world_dir_exists": WORLD_DIR.exists(),
         "worlds_in_depot": len(_load_depot()),
-        "active_jobs": sum(
-            1
-            for j in _jobs.values()
-            if j.get("process") and j["process"].poll() is None
-        ),
+        "active_jobs": sum(1 for j in _jobs.values() if _is_running(j)),
         "jobs_dir_exists": JOBS_DIR.exists(),
     }
 
@@ -179,6 +254,8 @@ def load_world(uri: str, name: str) -> dict:
     load_world(uri="https://raw.githubusercontent.com/gazebosim/gz-sim/main/examples/worlds/empty.sdf", name="empty_world")
     load_world(uri="C:/worlds/my_world.sdf", name="my_world")
     """
+    if not is_safe_name(name):
+        return dict(_BAD_NAME)
     depot = _load_depot()
     dest = WORLD_DIR / f"{name}.sdf"
 
@@ -202,73 +279,131 @@ def load_world(uri: str, name: str) -> dict:
 def spawn_model(uri: str, name: str, world: str = "default") -> dict:
     """Spawn a model into a running simulation via gz service.
 
-    uri: path or URL to SDF/URDF model file
+    uri: path or URL to SDF/URDF model file; a Gazebo Fuel model comes with its meshes
     name: model name in the simulation
-    world: target world name (default: "default")
+    world: world name inside Gazebo, returned by start_sim as gz_world
+
+    The world must load the UserCommands system, which handles spawning.
+    confirmed is False if this Gazebo version only acknowledges the request.
 
     ## Return Format
-    {"success": bool, "name": str, "world": str, "message": str}
+    {"success": bool, "name": str, "world": str, "confirmed": bool}
+    {"success": False, "error": str}
 
     ## Examples
-    spawn_model(uri="https://fuel.gazebosim.org/1.0/OpenRobotics/models/Thrall_V2/model.sdf", name="thrall")
+    spawn_model(uri="C:/models/box.sdf", name="box", world="empty_world")
     """
-    gz = _find_gz()
-    if not gz:
+    if not _find_gz():
         return {"success": False, "error": "Gazebo (gz sim) not found on PATH"}
+    if not is_safe_name(name):
+        return dict(_BAD_NAME)
 
-    model_path = uri
-    if uri.startswith(("http://", "https://", "ftp://")):
-        dest = WORLD_DIR / f"spawned_{name}.sdf"
-        if not dest.exists():
-            try:
-                resp = httpx.get(uri, follow_redirects=True, timeout=30)
-                resp.raise_for_status()
-                dest.write_bytes(resp.content)
-                model_path = str(dest)
-            except Exception as e:
-                return {"success": False, "error": f"Failed to download model: {e}"}
+    if fuel_url := fuel_model_url(uri):
+        # model.sdf alone would spawn without its meshes. Gazebo fetches the
+        # whole model into its own cache, and the include finds it there.
+        try:
+            result = _run_gz(["fuel", "download", "-u", fuel_url], 180)
+        except subprocess.TimeoutExpired:
+            return {"success": False, "error": f"Download timed out: {fuel_url}"}
+        output = f"{result.stdout}\n{result.stderr}".strip()
+        if result.returncode != 0 or "failed" in output.lower():
+            return {"success": False, "error": f"Failed to download model: {output}"}
+        model_path = WORLD_DIR / f"spawned_{name}.sdf"
+        model_path.write_text(
+            '<?xml version="1.0"?>\n<sdf version="1.9">'
+            f"<include><uri>{fuel_url}</uri></include></sdf>\n",
+            encoding="utf-8",
+        )
+    elif uri.startswith(("http://", "https://")):
+        model_path = WORLD_DIR / f"spawned_{name}.sdf"
+        try:
+            resp = httpx.get(uri, follow_redirects=True, timeout=30)
+            resp.raise_for_status()
+            model_path.write_bytes(resp.content)
+        except Exception as e:
+            return {"success": False, "error": f"Failed to download model: {e}"}
+    else:
+        model_path = Path(uri)
+        if not model_path.is_file():
+            return {"success": False, "error": f"Model file not found: {uri}"}
 
-    cmd = [
-        *gz,
-        "service",
-        f"/world/{world}/create",
-        "--reqtype",
-        "gz.msgs.EntityFactory",
-        "--reptype",
-        "gz.msgs.Boolean",
-        "--timeout",
-        "10000",
-        "--req",
-        f"{{sdf_filename: '{_gz_path(model_path)}', name: '{name}'}}",
-    ]
-
+    request = (
+        f"sdf_filename: {text_format_string(_gz_path(model_path))}, "
+        f"name: {text_format_string(name)}"
+    )
+    types = ("gz.msgs.EntityFactory", "gz.msgs.Boolean")
+    service = f"/world/{world}/create"
+    confirmed = True
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
-        return {
-            "success": result.returncode == 0,
-            "name": name,
-            "world": world,
-            "stdout": result.stdout,
-            "stderr": result.stderr,
-        }
+        # The blocking variant answers with the outcome; plain create says true
+        # to anything it queues. Older Gazebo versions only have the latter.
+        result = _request(f"{service}/blocking", *types, request, 5000)
+        if timed_out(result):
+            confirmed = False
+            result = _request(service, *types, request, 5000)
     except subprocess.TimeoutExpired:
         return {"success": False, "error": "Spawn timed out"}
     except Exception as e:
         return {"success": False, "error": str(e)}
 
+    if timed_out(result):
+        running = sorted({j["gz_world"] for j in _jobs.values() if _is_running(j)})
+        return {
+            "success": False,
+            "error": f"World '{world}' does not answer spawn requests. It is not "
+            "running, or it does not load the UserCommands system. "
+            f"Worlds started here: {running or 'none'}.",
+        }
+    error = service_error(result, types[1])
+    if error:
+        return {"success": False, "name": name, "world": world, "error": error}
+    return {"success": True, "name": name, "world": world, "confirmed": confirmed}
+
+
+def _world_is_up(gz_world: str) -> bool:
+    return f"/world/{gz_world}/stats" in _run_gz(["topic", "-l"], 15).stdout.split()
+
+
+def _terminate(proc: subprocess.Popen) -> None:
+    proc.terminate()
+    try:
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=5)
+
+
+def _stop_all_sims() -> list[str]:
+    """Stop every sim of this process: nothing can stop them once it is gone."""
+    stopped = []
+    for job_id, job in list(_jobs.items()):
+        if _is_running(job):
+            _terminate(job["process"])
+            stopped.append(job_id)
+    return stopped
+
+
+atexit.register(_stop_all_sims)
+
 
 @mcp.tool(annotations=_MUTATING)
-def start_sim(world_name: str, headless: bool = True, extra_args: str = "") -> dict:
-    """Start a Gazebo simulation in a background process.
+def start_sim(
+    world_name: str, headless: bool = True, extra_args: str = "", paused: bool = False
+) -> dict:
+    """Start a Gazebo simulation in a background process and wait until it is up.
 
     world_name: name from load_world / list_worlds
     headless: if True, runs without GUI (-s flag)
     extra_args: additional CLI flags for gz sim
+    paused: if True, physics waits until the world is unpaused
 
-    Returns job_id for use with get_state, stop_sim, apply_control.
+    Returns job_id for use with get_state, stop_sim, apply_control, and gz_world,
+    the world's name inside Gazebo, for use with spawn_model and service_call.
+    ready is False if the sim is still loading. A clean server exit stops the sim.
 
     ## Return Format
-    {"success": bool, "job_id": str, "world_name": str, "headless": bool}
+    {"success": bool, "job_id": str, "world_name": str, "gz_world": str, "headless": bool, "ready": bool, "pid": int}
+    {"success": False, "error": str}
 
     ## Examples
     start_sim(world_name="empty_world", headless=True)
@@ -282,28 +417,49 @@ def start_sim(world_name: str, headless: bool = True, extra_args: str = "") -> d
     if not gz:
         return {"success": False, "error": "Gazebo (gz sim) not found on PATH"}
 
+    gz_world, reason = sdf_world_name(Path(depot[world_name]["path"]))
+    if gz_world is None:
+        return {"success": False, "error": f"'{world_name}' cannot be run: {reason}"}
+    try:
+        if _world_is_up(gz_world):
+            return {
+                "success": False,
+                "error": f"A simulation of world '{gz_world}' is already running. "
+                "Stop it first (see list_jobs).",
+            }
+    except subprocess.TimeoutExpired:
+        return {"success": False, "error": "Gazebo does not respond (gz topic -l)"}
+
     job_id = uuid.uuid4().hex[:8]
 
     cmd = [*gz, "sim", _gz_path(depot[world_name]["path"])]
     if headless:
         cmd.append("-s")
+    if not paused:
+        cmd.append("-r")
     if extra_args:
-        cmd.extend(extra_args.split())
+        cmd.extend(a for a in extra_args.split() if a not in cmd)
 
     job_dir = JOBS_DIR / job_id
     job_dir.mkdir(parents=True, exist_ok=True)
     # Log to file, never PIPE: undrained pipes deadlock chatty sims.
     log_path = job_dir / "runner.log"
-    log_fh = open(log_path, "w", encoding="utf-8")  # noqa: SIM115 - owned by child
     try:
-        proc = subprocess.Popen(cmd, stdout=log_fh, stderr=subprocess.STDOUT)
+        with open(log_path, "w", encoding="utf-8") as log_fh:
+            proc = subprocess.Popen(
+                cmd,
+                stdin=subprocess.DEVNULL,
+                stdout=log_fh,
+                stderr=subprocess.STDOUT,
+                creationflags=_NO_WINDOW,
+            )
     except FileNotFoundError:
-        log_fh.close()
         return {"success": False, "error": f"Gazebo binary not found: {gz}"}
 
     _jobs[job_id] = {
         "process": proc,
         "world_name": world_name,
+        "gz_world": gz_world,
         "headless": headless,
         "started_at": time.time(),
         "log_path": str(log_path),
@@ -317,13 +473,35 @@ def start_sim(world_name: str, headless: bool = True, extra_args: str = "") -> d
     }
     (job_dir / "metadata.json").write_text(json.dumps(meta, indent=2))
 
-    time.sleep(2)
+    ready = False
+    deadline = time.monotonic() + START_TIMEOUT
+    while proc.poll() is None and not ready and time.monotonic() < deadline:
+        time.sleep(0.5)
+        try:
+            ready = _world_is_up(gz_world)
+        except subprocess.TimeoutExpired:
+            pass
+
+    # gz stays alive after failing to load a world, so a live process that
+    # logged errors and never offered the world has failed too.
+    errors = log_errors(log_path)
+    if proc.poll() is not None or (errors and not ready):
+        if proc.poll() is None:
+            _terminate(proc)
+        return {
+            "success": False,
+            "job_id": job_id,
+            "error": "The simulation did not start: "
+            + ("; ".join(errors) or f"gz exited with code {proc.returncode}"),
+        }
 
     return {
         "success": True,
         "job_id": job_id,
         "world_name": world_name,
+        "gz_world": gz_world,
         "headless": headless,
+        "ready": ready,
         "pid": proc.pid,
     }
 
@@ -332,27 +510,32 @@ def start_sim(world_name: str, headless: bool = True, extra_args: str = "") -> d
 def stop_sim(job_id: str) -> dict:
     """Stop a running Gazebo simulation by job_id.
 
+    Only sims started by this server process can be stopped.
+
     ## Return Format
-    {"success": bool, "job_id": str, "stopped": bool}
+    {"success": bool, "job_id": str, "stopped": bool, "error": str (on failure)}
 
     ## Examples
     stop_sim(job_id="abc12345")
     """
-    job_dir = JOBS_DIR / job_id
-    if not job_dir.exists():
+    job_dir = _find_job_dir(job_id)
+    if job_dir is None:
         return {"success": False, "error": f"Job '{job_id}' not found"}
 
-    (job_dir / "stop.signal").touch()
+    if job_id not in _jobs:
+        return {
+            "success": False,
+            "job_id": job_id,
+            "stopped": False,
+            "error": f"Job '{job_id}' belongs to an earlier server process, so this "
+            "one cannot stop it. If topic_list still shows its world, end that "
+            "gz process by hand.",
+        }
 
-    if job_id in _jobs:
-        proc = _jobs[job_id].get("process")
-        if proc and proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-        _jobs[job_id]["process"] = None
+    if _is_running(_jobs[job_id]):
+        _terminate(_jobs[job_id]["process"])
+    _jobs[job_id]["process"] = None
+    (job_dir / "stop.signal").touch()
 
     return {"success": True, "job_id": job_id, "stopped": True}
 
@@ -362,13 +545,13 @@ def get_state(job_id: str) -> dict:
     """Get current simulation state from job metadata and process status.
 
     ## Return Format
-    {"success": bool, "job_id": str, "running": bool, "pid": int|None, "started_at": float|None}
+    {"success": bool, "job_id": str, "running": bool, "pid": int|None, "started_at": float|None, "log_errors": list}
 
     ## Examples
     get_state(job_id="abc12345")
     """
-    job_dir = JOBS_DIR / job_id
-    if not job_dir.exists():
+    job_dir = _find_job_dir(job_id)
+    if job_dir is None:
         return {"success": False, "error": f"No state data for job '{job_id}'"}
 
     meta_path = job_dir / "metadata.json"
@@ -397,38 +580,40 @@ def get_state(job_id: str) -> dict:
         "headless": meta.get("headless"),
         "started_at": job_info.get("started_at") if job_info else None,
         "stderr_snippet": stderr_snippet[-500:] if stderr_snippet else "",
+        "log_errors": log_errors(log_path),
     }
 
 
 @mcp.tool(annotations=_MUTATING)
 def apply_control(job_id: str, topic: str = "", command: str = "") -> dict:
-    """Publish a command to a ROS 2 or Gazebo topic.
+    """Publish a velocity command (gz.msgs.Twist) to a Gazebo topic.
+
+    Fails if nothing in the simulation listens on the topic.
 
     job_id: target simulation job
     topic: Gazebo topic name (e.g. /model/vehicle/cmd_vel)
-    command: command string or JSON payload
+    command: Twist in protobuf text format
 
     ## Return Format
-    {"success": bool, "job_id": str, "topic": str}
+    {"success": bool, "job_id": str, "topic": str, "error": str (on failure)}
 
     ## Examples
     apply_control(job_id="abc12345", topic="/model/vehicle/cmd_vel", command="linear: {x: 0.5}")
     """
-    gz = _find_gz()
-    if not gz:
+    if not _find_gz():
         return {"success": False, "error": "Gazebo (gz sim) not found on PATH"}
 
-    job_dir = JOBS_DIR / job_id
-    if not job_dir.exists():
+    job_dir = _find_job_dir(job_id)
+    if job_dir is None:
         return {"success": False, "error": f"Job '{job_id}' not found"}
 
     if topic:
-        cmd = [*gz, "topic", "-t", topic, "-m", "gz.msgs.Twist", "-p", command]
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
-            success = result.returncode == 0
+            error = _publish_twist(topic, command)
         except Exception as e:
-            return {"success": False, "error": str(e)}
+            error = str(e)
+        if error:
+            return {"success": False, "job_id": job_id, "topic": topic, "error": error}
 
         ctrl_entry = {"topic": topic, "command": command, "applied_at": time.time()}
         ctrl_file = job_dir / "control.json"
@@ -436,12 +621,7 @@ def apply_control(job_id: str, topic: str = "", command: str = "") -> dict:
         existing.append(ctrl_entry)
         ctrl_file.write_text(json.dumps(existing, indent=2))
 
-        return {
-            "success": success,
-            "job_id": job_id,
-            "topic": topic,
-            "stdout": result.stdout if success else result.stderr,
-        }
+        return {"success": True, "job_id": job_id, "topic": topic}
 
     return {"success": False, "error": "No topic specified"}
 
@@ -464,7 +644,12 @@ def topic_list() -> dict:
         return {"success": False, "error": "Gazebo (gz sim) not found on PATH"}
     try:
         result = subprocess.run(
-            [*gz, "topic", "-l"], capture_output=True, text=True, timeout=15
+            [*gz, "topic", "-l"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            creationflags=_NO_WINDOW,
         )
     except subprocess.TimeoutExpired:
         return {"success": False, "error": "Topic list timed out"}
@@ -491,44 +676,28 @@ def service_call(
     service: service name (e.g. /world/default/create)
     req_type: request message type (e.g. gz.msgs.EntityFactory)
     rep_type: response message type (e.g. gz.msgs.Boolean)
-    request: request payload string
+    request: request payload in protobuf text format
     timeout: wait for reply, ms
 
     ## Return Format
-    {"success": bool, "service": str, "output": str}
+    {"success": bool, "service": str, "output": str, "error": str (on failure)}
 
     ## Examples
-    service_call(service="/world/default/create", req_type="gz.msgs.EntityFactory", rep_type="gz.msgs.Boolean", request="{sdf_filename: 'model.sdf', name: 'thrall'}")
+    service_call(service="/world/default/control", req_type="gz.msgs.WorldControl", rep_type="gz.msgs.Boolean", request="pause: true")
     """
-    gz = _find_gz()
-    if not gz:
+    if not _find_gz():
         return {"success": False, "error": "Gazebo (gz sim) not found on PATH"}
-    cmd = [
-        *gz,
-        "service",
-        service,
-        "--reqtype",
-        req_type,
-        "--reptype",
-        rep_type,
-        "--timeout",
-        str(timeout),
-        "--req",
-        request,
-    ]
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
-        return {
-            "success": result.returncode == 0,
-            "service": service,
-            "output": (
-                result.stdout if result.returncode == 0 else result.stderr
-            ).strip(),
-        }
+        result = _request(service, req_type, rep_type, request, timeout)
     except subprocess.TimeoutExpired:
         return {"success": False, "error": "Service call timed out"}
     except Exception as e:
         return {"success": False, "error": str(e)}
+    output = result.stdout.strip()
+    error = service_error(result, rep_type)
+    if error:
+        return {"success": False, "service": service, "output": output, "error": error}
+    return {"success": True, "service": service, "output": output}
 
 
 @mcp.tool(annotations=_READ_ONLY)
@@ -675,14 +844,22 @@ def rename_world(old_name: str, new_name: str) -> dict:
 # ---------------------------------------------------------------------------
 
 
-def _job_dir_for(job_id: str) -> Path:
-    return JOBS_DIR / job_id
+async def _ask_ollama(prompt: str, timeout: float) -> str:
+    """Generate with the local fallback model; raises if it cannot answer."""
+    resp = await asyncio.to_thread(
+        httpx.post,
+        "http://127.0.0.1:11434/api/generate",
+        json={"model": _OLLAMA_MODEL, "prompt": prompt, "stream": False},
+        timeout=timeout,
+    )
+    resp.raise_for_status()
+    return resp.json()["response"]
 
 
 def _extract_json(text: str) -> dict | None:
-    for m in re.finditer(r"\{[^{}]*\}", text):
+    for m in re.finditer(r"\{", text):
         try:
-            return json.loads(m.group())
+            return json.JSONDecoder().raw_decode(text, m.start())[0]
         except json.JSONDecodeError:
             continue
     return None
@@ -704,14 +881,14 @@ def _extract_json_array(text: str) -> list:
 
 @mcp.tool(annotations=_MUTATING)
 async def agentic_sim_workflow(goal: str, ctx: Context | None = None) -> dict:
-    """Execute an autonomous multi-step simulation workflow using the host LLM.
+    """Plan a multi-step simulation workflow using the host LLM. Runs nothing.
 
-    The LLM plans a sequence of tool calls (start_sim, get_state, apply_control,
-    etc.) to achieve the described goal. Falls back to Ollama when ctx.sample
-    is unavailable.
+    The LLM writes a sequence of tool calls (start_sim, get_state, apply_control,
+    etc.) for the described goal; the caller has to make those calls. Falls back
+    to Ollama when ctx.sample is unavailable.
 
     ## Return Format
-    {"success": bool, "message": str, "plan_and_result": str, "sampling_used": bool}
+    {"success": bool, "executed": False, "message": str, "plan": str, "sampling_used": bool}
 
     ## Examples
     agentic_sim_workflow(goal="Load the empty world and start a simulation")
@@ -737,31 +914,24 @@ Available tools (invoke with JSON):
 
 {tools_desc}
 
-Plan and execute the steps. Show your reasoning before each tool call.
-After completion, summarize what happened and any observations."""
+You cannot run tools here. Write the plan: the tool calls in order, with their
+arguments and the reason for each. Do not claim that anything has happened."""
 
+    planned = {
+        "success": True,
+        "executed": False,
+        "message": "Plan only: no tool was run. Make the calls in the plan yourself.",
+    }
     try:
         assert ctx is not None  # None falls through to the Ollama fallback below
         result = await ctx.sample(prompt)
         text = getattr(result, "text", None) or str(result)
-        return {
-            "success": True,
-            "message": "Workflow completed.",
-            "plan_and_result": text.strip(),
-            "sampling_used": True,
-        }
+        return {**planned, "plan": text.strip(), "sampling_used": True}
     except Exception as e:
         try:
-            resp = await asyncio.to_thread(
-                httpx.post,
-                "http://127.0.0.1:11434/api/generate",
-                json={"model": _OLLAMA_MODEL, "prompt": prompt, "stream": False},
-                timeout=120,
-            )
             return {
-                "success": True,
-                "message": "Workflow completed (Ollama).",
-                "plan_and_result": resp.json().get("response", ""),
+                **planned,
+                "plan": await _ask_ollama(prompt, 120),
                 "sampling_used": False,
                 "model": "ollama",
             }
@@ -788,8 +958,8 @@ async def natural_language_control(
     natural_language_control(prompt="move the robot forward", job_id="abc12345")
     natural_language_control(prompt="stop all motion", job_id="abc12345")
     """
-    job_dir = _job_dir_for(job_id)
-    if not job_dir.exists():
+    job_dir = _find_job_dir(job_id)
+    if job_dir is None:
         return {"success": False, "message": f"Job '{job_id}' not found"}
     meta_path = job_dir / "metadata.json"
     meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
@@ -811,13 +981,7 @@ Example: {{"topic": "/model/vehicle/cmd_vel", "command": "linear: {{x: 0.5}}"}}"
         sampling_used = True
     except Exception:
         try:
-            resp = await asyncio.to_thread(
-                httpx.post,
-                "http://127.0.0.1:11434/api/generate",
-                json={"model": _OLLAMA_MODEL, "prompt": nl_prompt, "stream": False},
-                timeout=30,
-            )
-            text = resp.json().get("response", "")
+            text = await _ask_ollama(nl_prompt, 30)
         except Exception as e:
             return {"success": False, "message": f"LLM unavailable: {e}"}
 
@@ -829,38 +993,15 @@ Example: {{"topic": "/model/vehicle/cmd_vel", "command": "linear: {{x: 0.5}}"}}"
             "raw_llm_output": text,
         }
 
-    gz = await asyncio.to_thread(_find_gz)
-    if gz:
-        cmd = [
-            *gz,
-            "topic",
-            "-t",
-            ctrl["topic"],
-            "-m",
-            "gz.msgs.Twist",
-            "-p",
-            ctrl.get("command", ""),
-        ]
-        try:
-            await asyncio.to_thread(
-                subprocess.run, cmd, capture_output=True, text=True, timeout=10
-            )
-        except Exception:
-            pass
-
-    if job_dir.exists():
-        ctrl_file = job_dir / "control.json"
-        existing = json.loads(ctrl_file.read_text()) if ctrl_file.exists() else []
-        existing.append(
-            {"topic": ctrl["topic"], "command": ctrl.get("command", ""), "source": "nl"}
-        )
-        ctrl_file.write_text(json.dumps(existing, indent=2))
-
+    topic, command = str(ctrl["topic"]), str(ctrl.get("command", ""))
+    sent = await asyncio.to_thread(apply_control, job_id, topic, command)
     return {
-        "success": True,
-        "message": f"Generated command for topic {ctrl['topic']}.",
-        "topic": ctrl["topic"],
-        "command": ctrl.get("command", ""),
+        "success": sent["success"],
+        "message": f"Published to {topic}."
+        if sent["success"]
+        else f"Command not delivered: {sent['error']}",
+        "topic": topic,
+        "command": command,
         "source": "sampling" if sampling_used else "ollama",
     }
 
@@ -878,8 +1019,8 @@ async def analyze_sim_state(job_id: str, ctx: Context | None = None) -> dict:
     ## Examples
     analyze_sim_state(job_id="abc12345")
     """
-    job_dir = _job_dir_for(job_id)
-    if not job_dir.exists():
+    job_dir = _find_job_dir(job_id)
+    if job_dir is None:
         return {"success": False, "message": f"Job '{job_id}' not found"}
     meta_path = job_dir / "metadata.json"
     state_path = job_dir / "control.json"
@@ -931,20 +1072,10 @@ Describe in plain English:
         }
     except Exception:
         try:
-            resp = await asyncio.to_thread(
-                httpx.post,
-                "http://127.0.0.1:11434/api/generate",
-                json={
-                    "model": _OLLAMA_MODEL,
-                    "prompt": analyze_prompt,
-                    "stream": False,
-                },
-                timeout=30,
-            )
             return {
                 "success": True,
                 "message": "State analyzed (Ollama).",
-                "analysis": resp.json().get("response", ""),
+                "analysis": await _ask_ollama(analyze_prompt, 30),
                 "sampling_used": False,
             }
         except Exception as e:
@@ -964,7 +1095,9 @@ async def analyze_sim_logs(job_id: str, ctx: Context | None = None) -> dict:
     ## Examples
     analyze_sim_logs(job_id="abc12345")
     """
-    job_dir = _job_dir_for(job_id)
+    job_dir = _find_job_dir(job_id)
+    if job_dir is None:
+        return {"success": False, "message": f"Job '{job_id}' not found"}
 
     stderr_text = ""
     log_path = job_dir / "runner.log"
@@ -1005,16 +1138,10 @@ Provide:
         }
     except Exception:
         try:
-            resp = await asyncio.to_thread(
-                httpx.post,
-                "http://127.0.0.1:11434/api/generate",
-                json={"model": _OLLAMA_MODEL, "prompt": log_prompt, "stream": False},
-                timeout=30,
-            )
             return {
                 "success": True,
                 "message": "Logs analyzed (Ollama).",
-                "analysis": resp.json().get("response", ""),
+                "analysis": await _ask_ollama(log_prompt, 30),
                 "sampling_used": False,
             }
         except Exception as e:
@@ -1040,7 +1167,7 @@ async def discover_model(description: str, ctx: Context | None = None) -> dict:
 Suggest up to 4 URLs that might contain a Gazebo SDF or URDF robot model matching this description.
 Focus on https://fuel.gazebosim.org and GitHub raw URLs from known open-source robot repos.
 Return ONLY a JSON array of URLs, nothing else.
-Example: ["https://fuel.gazebosim.org/1.0/OpenRobotics/models/Thrall_V2/model.sdf"]"""
+Example: ["https://fuel.gazebosim.org/1.0/OpenRobotics/models/Ambulance/tip/files/model.sdf"]"""
 
     try:
         assert ctx is not None  # None falls through to the Ollama fallback below
@@ -1048,13 +1175,7 @@ Example: ["https://fuel.gazebosim.org/1.0/OpenRobotics/models/Thrall_V2/model.sd
         urls = _extract_json_array(getattr(result, "text", None) or str(result))
     except Exception:
         try:
-            resp = await asyncio.to_thread(
-                httpx.post,
-                "http://127.0.0.1:11434/api/generate",
-                json={"model": _OLLAMA_MODEL, "prompt": prompt, "stream": False},
-                timeout=30,
-            )
-            urls = _extract_json_array(resp.json().get("response", ""))
+            urls = _extract_json_array(await _ask_ollama(prompt, 30))
         except Exception:
             return {"success": False, "message": "LLM unavailable for model discovery."}
 
@@ -1097,13 +1218,7 @@ def gazebo_shutdown(confirmed: bool = False) -> dict:
             "success": False,
             "message": "Refusing: pass confirmed=true to stop active sims and terminate the server.",
         }
-    stopped = []
-    for job_id in list(_jobs):
-        try:
-            stop_sim(job_id)
-            stopped.append(job_id)
-        except Exception:
-            pass
+    stopped = _stop_all_sims()
     import os as _os
     import signal as _signal
 
@@ -1117,3 +1232,7 @@ def gazebo_shutdown(confirmed: bool = False) -> dict:
 
 def main():
     mcp.run()
+
+
+if __name__ == "__main__":
+    main()

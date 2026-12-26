@@ -13,7 +13,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+import gazebo_mcp
 from gazebo_mcp.server import (
+    _stop_all_sims,
     delete_world,
     get_state,
     list_jobs,
@@ -26,12 +28,14 @@ from gazebo_mcp.server import (
     stop_sim,
 )
 from web_sota.backend.log_buffer import activity_log
+from web_sota.backend.request_log import LOG_PATH, RequestLog, RequestLogMiddleware
 from web_sota.backend.routes.ai import router as ai_router
 from web_sota.backend.routes.demos import router as demos_router
 from web_sota.backend.routes.fuel import router as fuel_router
 from web_sota.backend.routes.logging import router as logging_router
 from web_sota.backend.routes.mesh import router as mesh_router
 from web_sota.backend.routes.settings import router as settings_router
+from web_sota.backend.security import ALLOWED_ORIGINS, OriginGuard
 
 _server_start_time = time.time()
 
@@ -52,16 +56,13 @@ app = FastAPI(title="gazebo-mcp", lifespan=lifespan)
 
 mcp_app = mcp.http_app(path="/")
 
+# Added before OriginGuard, so it runs inside it and sees accepted requests only.
+request_log = RequestLog()
+app.add_middleware(RequestLogMiddleware, log=request_log)
+app.add_middleware(OriginGuard)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://127.0.0.1:10990",
-        "http://localhost:10990",
-        "tauri://localhost",
-        "http://tauri.localhost",
-        "https://tauri.localhost",
-    ],
-    allow_origin_regex=r"https?://((127\.0\.0\.1|localhost)(:\d+)?|tauri\.localhost(:\d+)?|[a-z0-9-]+(\.[a-z0-9-]+)*(:\d+)?)",
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -74,7 +75,7 @@ app.include_router(mesh_router)
 app.include_router(settings_router)
 app.include_router(demos_router)
 
-_SKILLS_DIR = Path(__file__).resolve().parents[2] / "src" / "gazebo_mcp" / "skills"
+_SKILLS_DIR = Path(gazebo_mcp.__file__).parent / "skills"  # repo and packaged app alike
 
 
 @app.get("/api/skills")
@@ -98,12 +99,12 @@ async def get_skill(skill_name: str):
 
 @app.get("/health")
 @app.get("/api/health")
-async def health():
+def health():  # not async: sim_status runs gz and would block every other request
     status = sim_status()
     return {
         "status": "ok" if status.get("gz_available") else "degraded",
         "server": "gazebo-mcp",
-        "version": "0.2.0",
+        "version": "0.3.0",
         "uptime_seconds": int(time.time() - _server_start_time),
         "tool_count": 19,
         **status,
@@ -111,12 +112,12 @@ async def health():
 
 
 @app.get("/api/v1/diagnostics")
-async def diagnostics():
+def diagnostics():
     status = sim_status()
     return {
         "status": "ok" if status.get("gz_available") else "degraded",
         "server": "gazebo-mcp",
-        "version": "0.2.0",
+        "version": "0.3.0",
         "uptime_seconds": int(time.time() - _server_start_time),
         "tool_count": 19,
         "tools": [
@@ -145,8 +146,13 @@ async def diagnostics():
     }
 
 
+@app.get(LOG_PATH)
+async def recent_requests():
+    return request_log.snapshot()
+
+
 @app.get("/api/status")
-async def status():
+def status():
     return sim_status()
 
 
@@ -155,7 +161,7 @@ async def capabilities():
     """Standard fleet shape for webapp discovery."""
     return {
         "service": "gazebo-mcp",
-        "version": "0.2.0",
+        "version": "0.3.0",
         "status": "ok",
         "tool_count": 19,
         "tools": [
@@ -226,7 +232,8 @@ async def simulations():
 
 @app.post("/api/simulations/start")
 async def sim_start(body: dict):
-    return start_sim(
+    return await asyncio.to_thread(
+        start_sim,
         world_name=body.get("world_name", ""),
         headless=body.get("headless", True),
         extra_args=body.get("extra_args", ""),
@@ -235,7 +242,7 @@ async def sim_start(body: dict):
 
 @app.post("/api/simulations/stop")
 async def sim_stop(body: dict):
-    return stop_sim(job_id=body.get("job_id", ""))
+    return await asyncio.to_thread(stop_sim, job_id=body.get("job_id", ""))
 
 
 @app.get("/api/simulations/{job_id}/state")
@@ -256,7 +263,10 @@ async def api_shutdown():
         import time as _time
 
         _time.sleep(0.5)
-        os._exit(0)
+        try:
+            _stop_all_sims()  # os._exit skips the atexit handler
+        finally:
+            os._exit(0)
 
     threading.Thread(target=_delayed_exit, daemon=True).start()
     return {"status": "shutting_down"}
@@ -289,9 +299,10 @@ async def llm_providers():
         r = await asyncio.to_thread(
             httpx.get, "http://127.0.0.1:11434/api/tags", timeout=3
         )
-        return {"ollama": r.json().get("models", [{"name": "llama3.2:3b"}])}
+        return {"ollama": r.json().get("models", []), "ollama_available": True}
     except Exception:
-        return {"ollama": [{"name": "llama3.2:3b"}]}
+        # Ollama not reachable: report that, never a made-up model list.
+        return {"ollama": [], "ollama_available": False}
 
 
 @app.post("/api/llm/chat")

@@ -27,7 +27,12 @@ if ([string]::IsNullOrWhiteSpace($manifest.version)) { throw "manifest.json has 
 if (-not $manifest.server) { throw "manifest.json has no 'server' section -- cannot resolve entry_point." }
 
 if (-not (Get-Command bunx -ErrorAction SilentlyContinue)) {
-    throw "bunx not found on PATH -- install Bun (https://bun.sh) before packing; @anthropic-ai/mcpb is invoked via bunx."
+    # Fleet tools live off-PATH by design (bun at ~/.bun/bin) - resolve absolutely.
+    $bunBin = Join-Path $env:USERPROFILE ".bun\bin"
+    if (Test-Path (Join-Path $bunBin "bunx.exe")) { $env:Path = "$bunBin;$env:Path" }
+}
+if (-not (Get-Command bunx -ErrorAction SilentlyContinue)) {
+    throw "bunx not found (PATH + ~/.bun/bin) -- install Bun (https://bun.sh) before packing; @anthropic-ai/mcpb is invoked via bunx."
 }
 
 function Step($n, $msg) { Write-Host "== $n. $msg ==" -ForegroundColor Cyan }
@@ -233,21 +238,46 @@ if (-not (Test-Path $VenvPython)) { throw "No venv python at $VenvPython -- run 
 
 $proc = $null
 $prevMcpPort = $env:MCP_PORT
+$prevPyPath = $env:PYTHONPATH
 try {
     # Use an arbitrary high port so this never collides with a real dev
     # server the same machine might already have running.
     $env:MCP_PORT = '39812'
+    # As the manifest does: import the bundle's own package, not the dev install.
+    $env:PYTHONPATH = Join-Path $LaunchDir 'src'
     $outLog = Join-Path $LaunchDir 'launch.out.log'
     $errLog = Join-Path $LaunchDir 'launch.err.log'
     $proc = Start-Process -FilePath $VenvPython `
         -ArgumentList @($launchEntry) `
         -WorkingDirectory $LaunchDir -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+    # PS 5.1 leaves ExitCode empty unless the handle was read while the process ran.
+    $null = $proc.Handle
     Start-Sleep -Seconds 4
     if ($proc.HasExited) {
+        # A stdio-transport server with closed stdin shuts down cleanly
+        # (exit 0, no traceback) instead of idling on readline(). That is
+        # healthy startup + clean EOF handling, not a broken bundle - only
+        # fail on a real crash signal (nonzero exit or traceback on stderr).
+        # Observed 2026-11-04: headless agent shells provide no console
+        # stdin to block on, so every stdio server "exits immediately".
+        $exitCode = $proc.ExitCode
         $errText = Get-Content $errLog -Raw -ErrorAction SilentlyContinue
-        throw "Packaged entry point exited immediately (exit code $($proc.ExitCode)) - the bundle does not run standalone.`n$errText"
+        $hasTraceback = $errText -match 'Traceback \(most recent call last\)'
+        if ($exitCode -ne 0 -or $hasTraceback) {
+            throw "Packaged entry point crashed on launch (exit code $exitCode) - the bundle does not run standalone.`n$errText"
+        }
+        # A clean exit alone proves nothing (a script that does nothing also
+        # exits 0), so do the real MCP handshake against the unpacked copy.
+        $smoke = Join-Path $RepoRoot 'scripts\smoke_stdio.py'
+        # Block form: under PS 5.1 with 'Stop', redirected native stderr would end the script (BUG-107).
+        $smokeOut = & { $ErrorActionPreference = 'Continue'; & $VenvPython $smoke $launchEntry 2>&1 } | Out-String
+        if ($LASTEXITCODE -ne 0) {
+            throw "Packaged entry point exits cleanly but fails the MCP handshake - the bundle does not serve.`n$smokeOut"
+        }
+        Write-Host "  OK: packaged entry point answers initialize + tools/list from a clean unpacked copy: $($smokeOut.Trim())"
     }
+    else {
     # "Still alive" alone can't distinguish a genuinely serving process from
     # one blocked on stdin.readline() (a stdio-transport server with no
     # client attached looks identical for these 4 seconds) or one whose
@@ -260,9 +290,11 @@ try {
     }
     Write-Host "  OK: packaged entry point stayed alive 4s from a clean unpacked copy (pid $($proc.Id))"
     Write-Host "  Note: this proves the bundle starts without crashing, not that it actually serves - a stdio-transport server idling on stdin looks identical to one working correctly." -ForegroundColor DarkGray
+    }
 } finally {
     if ($proc -and -not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
     if ($null -eq $prevMcpPort) { Remove-Item Env:\MCP_PORT -ErrorAction SilentlyContinue } else { $env:MCP_PORT = $prevMcpPort }
+    $env:PYTHONPATH = $prevPyPath
     Remove-Item -Recurse -Force $LaunchDir -ErrorAction SilentlyContinue
 }
 

@@ -8,7 +8,7 @@ A general-purpose Gazebo simulation server via MCP (19 tools).
 - spawn_model — spawn models into running sim
 - start_sim / stop_sim / list_jobs / get_state — simulation lifecycle
 - topic_list / apply_control / service_call — topic + service control
-- agentic_sim_workflow — multi-step AI orchestration
+- agentic_sim_workflow - plan a multi-step workflow (runs no tools)
 - natural_language_control — NL to topic commands
 - analyze_sim_state / analyze_sim_logs — AI analysis
 - discover_model — AI-powered model discovery

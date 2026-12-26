@@ -22,6 +22,8 @@ export default function Simulations() {
 	const [expandedJob, setExpandedJob] = useState<string | null>(null);
 	const [stateData, setStateData] = useState<string>("");
 	const [aiResult, setAiResult] = useState<string>("");
+	const [simError, setSimError] = useState("");
+	const [busy, setBusy] = useState(false);
 
 	const fetchWorlds = useCallback(async () => {
 		try {
@@ -50,24 +52,30 @@ export default function Simulations() {
 		return () => clearInterval(iv);
 	}, [fetchWorlds, fetchJobs]);
 
-	const handleStart = async () => {
-		if (!selectedWorld) return;
-		await fetch(`${API_BASE}/api/simulations/start`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ world_name: selectedWorld, headless }),
-		});
+	const post = async (action: "start" | "stop", body: object) => {
+		setSimError("");
+		setBusy(true);
+		try {
+			const r = await fetch(`${API_BASE}/api/simulations/${action}`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(body),
+			});
+			const d = await r.json();
+			if (!d.success) setSimError(d.error || `Could not ${action} the simulation (HTTP ${r.status})`);
+		} catch (e) {
+			setSimError(String(e));
+		} finally {
+			setBusy(false);
+		}
 		fetchJobs();
 	};
 
-	const handleStop = async (jobId: string) => {
-		await fetch(`${API_BASE}/api/simulations/stop`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ job_id: jobId }),
-		});
-		fetchJobs();
+	const handleStart = async () => {
+		if (selectedWorld) await post("start", { world_name: selectedWorld, headless });
 	};
+
+	const handleStop = (jobId: string) => post("stop", { job_id: jobId });
 
 	const handleExpand = async (jobId: string) => {
 		if (expandedJob === jobId) {
@@ -132,12 +140,17 @@ export default function Simulations() {
 					</label>
 					<button
 						onClick={handleStart}
-						disabled={!selectedWorld}
+						disabled={!selectedWorld || busy}
 						className="bg-green-700 hover:bg-green-600 disabled:bg-slate-600 disabled:text-slate-400 text-white px-5 py-2 rounded-lg text-sm font-medium"
 					>
-						Start
+						{busy ? "Working..." : "Start"}
 					</button>
 				</div>
+				{simError && (
+					<p role="alert" className="mt-4 text-sm text-red-300" data-testid="sim-error">
+						{simError}
+					</p>
+				)}
 			</div>
 
 			{aiResult && (

@@ -63,7 +63,7 @@ L**oad an SDF world file** into the Gazebo depot. Accepts local paths or HTTP UR
 
 #### spawn_model()
 
-S**pawn a model** into a running simulation. Downloads model from URL or loads from local path. Uses gz service for Gazebo, file copy for Isaac Sim. **Input**: uri (str), name (str), optional world/scene. **Output**: {success, name, world, path}. **Prereq**: Active simulation required.
+S**pawn a model** into a running simulation. Downloads the model from a URL or loads a local path. **Input**: uri (str), name (str), world (str: gz_world from start_sim). **Output**: {success, name, world, confirmed} or {success: false, error}. **Prereq**: running simulation with the UserCommands system.
 
 #### start_sim()
 
@@ -113,7 +113,7 @@ S**top all active sims, then terminate the server** (DESTRUCTIVE). Requires conf
 
 #### agentic_sim_workflow()
 
-A**utonomous multi-step workflow** via host LLM. Plans tool calls and executes them. Falls back to Ollama. **Input**: goal (str). **Output**: {success, plan_and_result, sampling_used}.
+P**lan a multi-step workflow** via host LLM. Runs no tools: make the planned calls yourself. Falls back to Ollama. **Input**: goal (str). **Output**: {success, executed: false, message, plan, sampling_used}.
 
 #### natural_language_control()
 

@@ -58,7 +58,7 @@ export default function Demos() {
 			setResult(
 				(data.success ? "OK: " : "FAILED: ") +
 					data.message +
-					(data.steps ? `\n- ${data.steps.join("\n- ")}` : "") +
+					(data.steps?.length ? `\n- ${data.steps.join("\n- ")}` : "") +
 					(data.cmd_vel_topic
 						? `\nDrive it: apply_control topic ${data.cmd_vel_topic} "linear: {x: 0.5}" (job ${data.job_id})`
 						: ""),
@@ -200,7 +200,7 @@ export default function Demos() {
 						<input
 							value={spawnWorld}
 							onChange={(e) => setSpawnWorld(e.target.value)}
-							placeholder="default"
+							placeholder="empty_world"
 							className="ml-2 bg-slate-700 border border-slate-600 rounded-lg px-3 py-1.5 text-sm font-mono focus:outline-none focus:border-cyan-500"
 						/>
 					</label>

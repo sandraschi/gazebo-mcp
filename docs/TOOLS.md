@@ -69,25 +69,25 @@ await load_world(uri="C:/worlds/my_world.sdf", name="my_world")
 **Inputs:**
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| uri | str | Yes | Path or URL to SDF/URDF model file |
+| uri | str | Yes | Path or URL to SDF/URDF model file. A Gazebo Fuel model URL fetches the whole model, meshes included |
 | name | str | Yes | Model name in the simulation |
-| world | str | No | Target world name (default: "default") |
+| world | str | No | World name inside Gazebo: `gz_world` from `start_sim` (default: "default") |
 
 **Output:**
 ```json
-{"success": true, "name": "thrall", "world": "default", "stdout": "", "stderr": ""}
+{"success": true, "name": "box", "world": "empty_world", "confirmed": true}
 ```
 
 **Examples:**
 ```python
-await spawn_model(uri="https://fuel.gazebosim.org/1.0/OpenRobotics/models/Thrall_V2/model.sdf", name="thrall")
+await spawn_model(uri="C:/models/box.sdf", name="box", world="empty_world")
 ```
 
 ---
 
 ### start_sim
 
-**Description:** Launch a Gazebo simulation as a background subprocess using `gz sim`. Runs headless with `-s` by default.
+**Description:** Launch a Gazebo simulation as a background subprocess and wait until its world is up (`ready: false` if it is still loading after 20 s). Physics runs unless `paused=True`. Headless (`-s`) by default. A world that fails to load, or is already running, is reported as a failure.
 
 **Inputs:**
 | Parameter | Type | Required | Description |
@@ -95,10 +95,11 @@ await spawn_model(uri="https://fuel.gazebosim.org/1.0/OpenRobotics/models/Thrall
 | world_name | str | Yes | Name from load_world / list_worlds |
 | headless | bool | No | Run without GUI (default: True) |
 | extra_args | str | No | Additional CLI flags for `gz sim` |
+| paused | bool | No | Start with physics paused (default: False) |
 
 **Output:**
 ```json
-{"success": true, "job_id": "a1b2c3d4", "world_name": "empty_world", "headless": true, "pid": 12345}
+{"success": true, "job_id": "a1b2c3d4", "world_name": "empty_world", "gz_world": "empty_world", "headless": true, "ready": true, "pid": 12345}
 ```
 
 **Examples:**
@@ -111,7 +112,7 @@ await start_sim(world_name="my_world", headless=False)
 
 ### stop_sim
 
-**Description:** Stop a running Gazebo simulation by job ID. Writes stop.signal then terminates the process.
+**Description:** Stop a running Gazebo simulation by job ID. Only jobs started by this server process can be stopped; a clean server exit stops them all.
 
 **Inputs:**
 | Parameter | Type | Required | Description |
@@ -153,7 +154,7 @@ await get_state(job_id="a1b2c3d4")
 
 ### apply_control
 
-**Description:** Publish a command to a Gazebo or ROS 2 topic via `gz topic`.
+**Description:** Publish a `gz.msgs.Twist` to a Gazebo topic via `gz topic`. Fails if nothing listens on the topic.
 
 **Inputs:**
 | Parameter | Type | Required | Description |
@@ -164,7 +165,7 @@ await get_state(job_id="a1b2c3d4")
 
 **Output:**
 ```json
-{"success": true, "job_id": "a1b2c3d4", "topic": "/model/vehicle/cmd_vel", "stdout": ""}
+{"success": true, "job_id": "a1b2c3d4", "topic": "/model/vehicle/cmd_vel"}
 ```
 
 **Examples:**
@@ -209,17 +210,17 @@ Rescued from the retired ag-gazebo-bridge fork.
 | service | str | Yes | Service name (e.g. `/world/default/create`) |
 | req_type | str | Yes | Request message type (e.g. `gz.msgs.EntityFactory`) |
 | rep_type | str | Yes | Response message type (e.g. `gz.msgs.Boolean`) |
-| request | str | Yes | Request payload string |
+| request | str | Yes | Request payload, protobuf text format |
 | timeout | int | No | Reply timeout, ms (default 1000) |
 
 **Output:**
 ```json
-{"success": true, "service": "/world/default/create", "output": ""}
+{"success": true, "service": "/world/default/control", "output": "data: true"}
 ```
 
 **Examples:**
 ```python
-await service_call(service="/world/default/create", req_type="gz.msgs.EntityFactory", rep_type="gz.msgs.Boolean", request="{sdf_filename: 'model.sdf', name: 'thrall'}")
+await service_call(service="/world/default/control", req_type="gz.msgs.WorldControl", rep_type="gz.msgs.Boolean", request="pause: true")
 ```
 
 ---
@@ -314,7 +315,7 @@ await list_jobs()
 
 ### agentic_sim_workflow
 
-**Description:** Uses the host LLM to plan and execute a multi-step Gazebo simulation workflow. Falls back to Ollama.
+**Description:** Uses the host LLM to plan a multi-step Gazebo workflow. It runs no tools: the caller makes the planned calls. Falls back to Ollama.
 
 **Inputs:**
 | Parameter | Type | Required | Description |
@@ -324,7 +325,7 @@ await list_jobs()
 
 **Output:**
 ```json
-{"success": true, "message": "Workflow completed.", "plan_and_result": "...", "sampling_used": true}
+{"success": true, "executed": false, "message": "Plan only: no tool was run. ...", "plan": "...", "sampling_used": true}
 ```
 
 **Examples:**

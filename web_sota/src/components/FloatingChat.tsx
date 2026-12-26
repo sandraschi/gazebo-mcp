@@ -50,13 +50,8 @@ export default function FloatingChat() {
 		fetch(`${API_BASE}/api/llm/providers`)
 			.then((r) => r.json())
 			.then((d) => {
-				const providers = d.providers || d;
-				const list: string[] = [];
-				if (Array.isArray(providers)) {
-					for (const p of providers) {
-						if (p.models) list.push(...p.models);
-					}
-				}
+				// Backend shape: { ollama: [{ name }], ollama_available }
+				const list: string[] = Array.isArray(d.ollama) ? d.ollama.map((m: { name: string }) => m.name) : [];
 				setModelList(list);
 				if (!model && list.length > 0) {
 					setModel(list[0]);
