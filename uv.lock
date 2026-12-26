@@ -597,7 +597,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
-    { name = "fastmcp", specifier = ">=3.4.4,<4" },
+    { name = "fastmcp", specifier = ">=3.4.4,<5" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "platformdirs", specifier = ">=4" },
     { name = "prefab-ui", specifier = ">=0.14.0" },
